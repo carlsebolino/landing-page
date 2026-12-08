@@ -1,0 +1,386 @@
+trigger:
+  branches:
+    include:
+      - main
+
+pr: none
+schedules: []
+
+parameters:
+  - name: ciRunId
+    displayName: CI run ID for an authorized manual release
+    type: string
+    default: auto
+  - name: firstDeployment
+    displayName: Allow first deployment to an empty production slot
+    type: boolean
+    default: false
+
+# Replace these placeholders in an authorized Azure DevOps configuration change.
+# Keep the service connection restricted to this release definition.
+variables:
+  nodeVersion: '26.13.0'
+  trustedCiDefinitionId: 'REPLACE_WITH_CI_PIPELINE_ID'
+  azureServiceConnection: 'REPLACE_WITH_WIF_SERVICE_CONNECTION'
+  appServiceName: 'REPLACE_WITH_APP_SERVICE_NAME'
+  resourceGroupName: 'REPLACE_WITH_RESOURCE_GROUP'
+  releaseEnvironment: 'application-portal-production'
+  stagingUrl: 'https://REPLACE_WITH_STAGING_HOSTNAME'
+  productionUrl: 'https://REPLACE_WITH_PRODUCTION_HOSTNAME'
+  releaseArtifactName: 'release-package'
+
+pool:
+  vmImage: ubuntu-24.04
+
+stages:
+  - stage: Provenance
+    displayName: Resolve immutable dev artifact
+    jobs:
+      - job: Resolve
+        displayName: Verify main promotion provenance
+        workspace:
+          clean: all
+        steps:
+          - checkout: self
+            clean: true
+            fetchDepth: 0
+            persistCredentials: false
+
+          - task: NodeTool@0
+            displayName: Use Node.js $(nodeVersion)
+            inputs:
+              versionSpec: $(nodeVersion)
+
+          - bash: |
+              set -eu
+              if [[ "$SYSTEM_STAGEATTEMPT" != 1 || "$SYSTEM_JOBATTEMPT" != 1 ]]; then
+                echo 'Queue an authorized manual release with the original CI run ID.' >&2
+                exit 1
+              fi
+            displayName: Prevent artifact reselection on an in-place retry
+
+          - bash: |
+              set -eu
+              for setting in CI_DEFINITION SERVICE_CONNECTION APP_NAME RESOURCE_GROUP STAGING_URL PRODUCTION_URL; do
+                value="${!setting}"
+                if [[ -z "$value" || "$value" == *REPLACE_WITH_* ]]; then
+                  echo "Configure $setting before running the release pipeline." >&2
+                  exit 1
+                fi
+              done
+            displayName: Require approved release configuration
+            env:
+              CI_DEFINITION: $(trustedCiDefinitionId)
+              SERVICE_CONNECTION: ${{ variables.azureServiceConnection }}
+              APP_NAME: $(appServiceName)
+              RESOURCE_GROUP: $(resourceGroupName)
+              STAGING_URL: $(stagingUrl)
+              PRODUCTION_URL: $(productionUrl)
+
+          - script: >-
+              node pipelines/scripts/resolve-release.mjs --output
+              "$(Build.ArtifactStagingDirectory)/release-selection.json"
+            name: selection
+            displayName: Resolve exact trusted dev CI run
+            env:
+              SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+              TRUSTED_CI_DEFINITION_ID: $(trustedCiDefinitionId)
+              REQUESTED_CI_RUN_ID: ${{ parameters.ciRunId }}
+              FIRST_DEPLOYMENT: '${{ parameters.firstDeployment }}'
+
+          - task: DownloadPipelineArtifact@2
+            displayName: Download explicitly selected CI artifact
+            inputs:
+              buildType: specific
+              project: $(System.TeamProjectId)
+              definition: $(trustedCiDefinitionId)
+              buildVersionToDownload: specific
+              buildId: $(selection.ciRunId)
+              artifactName: $(releaseArtifactName)
+              targetPath: '$(Pipeline.Workspace)/selected-release'
+
+          - script: >-
+              node pipelines/scripts/verify-release-artifact.mjs --package
+              "$(Pipeline.Workspace)/selected-release/app.zip" --manifest
+              "$(Pipeline.Workspace)/selected-release/release-manifest.json" --repository-id
+              "$(Build.Repository.ID)" --source-commit "$(selection.sourceCommit)" --source-tree
+              "$(selection.sourceTree)" --ci-definition-id "$(trustedCiDefinitionId)" --ci-run-id
+              "$(selection.ciRunId)" --artifact-name "$(releaseArtifactName)" --publish-digest true
+            name: verified
+            displayName: Verify selected package manifest and checksum
+
+          - task: PublishPipelineArtifact@1
+            displayName: Record release selection evidence
+            inputs:
+              targetPath: '$(Build.ArtifactStagingDirectory)/release-selection.json'
+              artifact: release-selection-$(Build.BuildId)
+              publishLocation: pipeline
+
+  - stage: Deploy
+    displayName: Stage, validate, swap, and verify
+    dependsOn: Provenance
+    condition: and(succeeded(), eq(dependencies.Provenance.result, 'Succeeded'))
+    lockBehavior: sequential
+    jobs:
+      - deployment: Promote
+        displayName: Promote exact package through staging
+        environment: ${{ variables.releaseEnvironment }}
+        workspace:
+          clean: all
+        variables:
+          sourceCommit: $[ stageDependencies.Provenance.Resolve.outputs['selection.sourceCommit'] ]
+          sourceTree: $[ stageDependencies.Provenance.Resolve.outputs['selection.sourceTree'] ]
+          selectedCiRunId: $[ stageDependencies.Provenance.Resolve.outputs['selection.ciRunId'] ]
+          selectedDigest:
+            $[ stageDependencies.Provenance.Resolve.outputs['verified.packageSha256'] ]
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - download: none
+
+                - checkout: self
+                  clean: true
+                  fetchDepth: 1
+                  persistCredentials: false
+
+                - bash: |
+                    set -eu
+                    if [[ "$SYSTEM_STAGEATTEMPT" != 1 || "$SYSTEM_JOBATTEMPT" != 1 ]]; then
+                      echo 'Inspect both slots and queue an authorized manual release with the original CI run ID.' >&2
+                      exit 1
+                    fi
+                  displayName: Block in-place retries after a possible slot mutation
+
+                - task: NodeTool@0
+                  displayName: Use Node.js $(nodeVersion)
+                  inputs:
+                    versionSpec: $(nodeVersion)
+
+                - task: DownloadPipelineArtifact@2
+                  displayName: Download the pinned CI artifact again
+                  inputs:
+                    buildType: specific
+                    project: $(System.TeamProjectId)
+                    definition: $(trustedCiDefinitionId)
+                    buildVersionToDownload: specific
+                    buildId: $(selectedCiRunId)
+                    artifactName: $(releaseArtifactName)
+                    targetPath: '$(Pipeline.Workspace)/selected-release'
+
+                - script: >-
+                    node pipelines/scripts/verify-release-artifact.mjs --package
+                    "$(Pipeline.Workspace)/selected-release/app.zip" --manifest
+                    "$(Pipeline.Workspace)/selected-release/release-manifest.json" --repository-id
+                    "$(Build.Repository.ID)" --source-commit "$(sourceCommit)" --source-tree
+                    "$(sourceTree)" --ci-definition-id "$(trustedCiDefinitionId)" --ci-run-id
+                    "$(selectedCiRunId)" --artifact-name "$(releaseArtifactName)"
+                    --expected-package-sha256 "$(selectedDigest)"
+                  displayName: Reverify package after environment lock
+
+                - script: node pipelines/scripts/check-superseded-release.mjs
+                  displayName: Reject a superseded release after lock acquisition
+                  env:
+                    SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+
+                - script: >-
+                    node pipelines/scripts/read-deployed-version.mjs --base-url "$PRODUCTION_URL"
+                    --staging-url "$STAGING_URL" --expected-source-version "$(sourceCommit)"
+                    --expected-build-run-id "$(selectedCiRunId)" --allow-missing "$FIRST_DEPLOYMENT"
+                  displayName: Verify and capture the current production identity
+                  env:
+                    FIRST_DEPLOYMENT: '${{ parameters.firstDeployment }}'
+                    PRODUCTION_URL: $(productionUrl)
+                    STAGING_URL: $(stagingUrl)
+                    SMOKE_AUTH_HEADER_NAME: $(SMOKE_AUTH_HEADER_NAME)
+                    SMOKE_AUTH_HEADER_VALUE: $(SMOKE_AUTH_HEADER_VALUE)
+
+                - task: AzureCLI@2
+                  displayName:
+                    Verify both slots use IIS ZIP extraction with build and auto-swap disabled
+                  condition: and(succeeded(), eq(variables['alreadyDeployed'], 'false'))
+                  inputs:
+                    azureSubscription: ${{ variables.azureServiceConnection }}
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    visibleAzLogin: false
+                    inlineScript: |
+                      set -euo pipefail
+                      for name in staging production; do
+                        target=(--resource-group "$RESOURCE_GROUP" --name "$APP_NAME")
+                        if [[ "$name" == staging ]]; then
+                          target+=(--slot staging)
+                        fi
+                        remote_build="$(az webapp config appsettings list "${target[@]}" --only-show-errors \
+                          --query "[?name=='SCM_DO_BUILD_DURING_DEPLOYMENT'].value | [0]" --output tsv)"
+                        package_settings="$(az webapp config appsettings list "${target[@]}" --only-show-errors \
+                          --query "length([?name=='WEBSITE_RUN_FROM_PACKAGE' || name=='WEBSITE_RUN_FROM_ZIP'])" --output tsv)"
+                        auto_swap="$(az webapp config show "${target[@]}" --only-show-errors \
+                          --query autoSwapSlotName --output tsv)"
+                        if [[ "${remote_build,,}" != false || "$package_settings" != 0 || -n "$auto_swap" ]]; then
+                          echo "$name requires SCM_DO_BUILD_DURING_DEPLOYMENT=false, ZIP extraction, and no auto-swap target." >&2
+                          exit 1
+                        fi
+                      done
+                  env:
+                    RESOURCE_GROUP: $(resourceGroupName)
+                    APP_NAME: $(appServiceName)
+
+                - task: AzureWebApp@1
+                  displayName: Deploy exact ZIP to staging slot
+                  condition: and(succeeded(), eq(variables['alreadyDeployed'], 'false'))
+                  inputs:
+                    azureSubscription: ${{ variables.azureServiceConnection }}
+                    appType: webApp
+                    appName: $(appServiceName)
+                    deployToSlotOrASE: true
+                    resourceGroupName: $(resourceGroupName)
+                    slotName: staging
+                    package: '$(Pipeline.Workspace)/selected-release/app.zip'
+                    deploymentMethod: zipDeploy
+
+                - script: >-
+                    node pipelines/scripts/smoke-check.mjs --base-url "$(stagingUrl)"
+                    --expected-source-version "$(sourceCommit)" --expected-build-run-id
+                    "$(selectedCiRunId)"
+                  displayName: Verify staging content and identity
+                  condition: and(succeeded(), eq(variables['alreadyDeployed'], 'false'))
+                  env:
+                    SMOKE_AUTH_HEADER_NAME: $(SMOKE_AUTH_HEADER_NAME)
+                    SMOKE_AUTH_HEADER_VALUE: $(SMOKE_AUTH_HEADER_VALUE)
+
+                - script: node pipelines/scripts/check-superseded-release.mjs
+                  displayName: Reject a superseded release immediately before swap
+                  condition: and(succeeded(), eq(variables['alreadyDeployed'], 'false'))
+                  env:
+                    SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+
+                - task: AzureAppServiceManage@0
+                  displayName: Swap verified staging slot into production
+                  condition: and(succeeded(), eq(variables['alreadyDeployed'], 'false'))
+                  inputs:
+                    azureSubscription: ${{ variables.azureServiceConnection }}
+                    Action: 'Swap Slots'
+                    WebAppName: $(appServiceName)
+                    ResourceGroupName: $(resourceGroupName)
+                    SourceSlot: staging
+                    SwapWithProduction: true
+
+                - script: >-
+                    node pipelines/scripts/smoke-check.mjs --base-url "$(productionUrl)"
+                    --expected-source-version "$(sourceCommit)" --expected-build-run-id
+                    "$(selectedCiRunId)" --result-variable productionSmokePassed
+                  displayName: Verify production content and identity
+                  condition: and(succeeded(), eq(variables['alreadyDeployed'], 'false'))
+                  env:
+                    SMOKE_AUTH_HEADER_NAME: $(SMOKE_AUTH_HEADER_NAME)
+                    SMOKE_AUTH_HEADER_VALUE: $(SMOKE_AUTH_HEADER_VALUE)
+
+                - script: >-
+                    node pipelines/scripts/smoke-check.mjs --base-url "$(productionUrl)"
+                    --expected-source-version "$(sourceCommit)" --expected-build-run-id
+                    "$(selectedCiRunId)" --identity-only true
+                  displayName: Confirm the new package is in production before considering swap-back
+                  condition: >-
+                    and(
+                      succeeded(),
+                      eq(variables['productionSmokePassed'], 'false'),
+                      eq(variables['previousVersionKnown'], 'true')
+                    )
+                  env:
+                    SMOKE_AUTH_HEADER_NAME: $(SMOKE_AUTH_HEADER_NAME)
+                    SMOKE_AUTH_HEADER_VALUE: $(SMOKE_AUTH_HEADER_VALUE)
+
+                - script: >-
+                    node pipelines/scripts/smoke-check.mjs --base-url "$(stagingUrl)"
+                    --expected-source-version "$(previousSourceVersion)" --expected-build-run-id
+                    "$(previousBuildRunId)"
+                  displayName: Confirm previous known-good package remains in staging
+                  condition: >-
+                    and(
+                      succeeded(),
+                      eq(variables['productionSmokePassed'], 'false'),
+                      eq(variables['previousVersionKnown'], 'true')
+                    )
+                  env:
+                    SMOKE_AUTH_HEADER_NAME: $(SMOKE_AUTH_HEADER_NAME)
+                    SMOKE_AUTH_HEADER_VALUE: $(SMOKE_AUTH_HEADER_VALUE)
+
+                - task: AzureAppServiceManage@0
+                  displayName: Roll back by swapping verified previous package
+                  condition: >-
+                    and(
+                      succeeded(),
+                      eq(variables['productionSmokePassed'], 'false'),
+                      eq(variables['previousVersionKnown'], 'true')
+                    )
+                  inputs:
+                    azureSubscription: ${{ variables.azureServiceConnection }}
+                    Action: 'Swap Slots'
+                    WebAppName: $(appServiceName)
+                    ResourceGroupName: $(resourceGroupName)
+                    SourceSlot: staging
+                    SwapWithProduction: true
+
+                - script: >-
+                    node pipelines/scripts/smoke-check.mjs --base-url "$(productionUrl)"
+                    --expected-source-version "$(previousSourceVersion)" --expected-build-run-id
+                    "$(previousBuildRunId)"
+                  displayName: Verify rollback in production
+                  condition: >-
+                    and(
+                      succeeded(),
+                      eq(variables['productionSmokePassed'], 'false'),
+                      eq(variables['previousVersionKnown'], 'true')
+                    )
+                  env:
+                    SMOKE_AUTH_HEADER_NAME: $(SMOKE_AUTH_HEADER_NAME)
+                    SMOKE_AUTH_HEADER_VALUE: $(SMOKE_AUTH_HEADER_VALUE)
+
+                - script: >-
+                    node pipelines/scripts/record-release-evidence.mjs --manifest
+                    "$(Pipeline.Workspace)/selected-release/release-manifest.json" --output
+                    "$(Pipeline.Workspace)/release-evidence.json"
+                  displayName: Record verified release outcome
+                  condition: >-
+                    and(
+                      succeeded(),
+                      or(
+                        eq(variables['productionSmokePassed'], 'true'),
+                        and(
+                          eq(variables['productionSmokePassed'], 'false'),
+                          eq(variables['previousVersionKnown'], 'true')
+                        )
+                      )
+                    )
+                  env:
+                    PRODUCTION_SMOKE_PASSED: $(productionSmokePassed)
+                    PREVIOUS_VERSION_KNOWN: $(previousVersionKnown)
+                    PREVIOUS_SOURCE_VERSION: $(previousSourceVersion)
+                    PREVIOUS_BUILD_RUN_ID: $(previousBuildRunId)
+                    ALREADY_DEPLOYED: $(alreadyDeployed)
+                    RELEASE_SOURCE_COMMIT: $(sourceCommit)
+                    RELEASE_SOURCE_TREE: $(sourceTree)
+
+                - task: PublishPipelineArtifact@1
+                  displayName: Publish release outcome evidence
+                  condition: >-
+                    and(
+                      succeeded(),
+                      or(
+                        eq(variables['productionSmokePassed'], 'true'),
+                        and(
+                          eq(variables['productionSmokePassed'], 'false'),
+                          eq(variables['previousVersionKnown'], 'true')
+                        )
+                      )
+                    )
+                  inputs:
+                    targetPath: '$(Pipeline.Workspace)/release-evidence.json'
+                    artifact: release-evidence-$(Build.BuildId)
+                    publishLocation: pipeline
+
+                - pwsh: |
+                    throw 'Production verification failed. Review the release logs and rollback outcome before continuing releases.'
+                  displayName: Surface the production regression
+                  condition: eq(variables['productionSmokePassed'], 'false')

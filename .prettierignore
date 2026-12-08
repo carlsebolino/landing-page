@@ -1,0 +1,10 @@
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+package-lock.json
+.husky/_/
+AGENTS.md
+AZURE_DEVOPS_BRANCH_SETUP.md
+IMPLEMENTATION_PROMPT.md

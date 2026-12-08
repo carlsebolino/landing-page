@@ -1,0 +1,175 @@
+trigger:
+  branches:
+    include:
+      - dev
+
+# Azure Repos PR validation is configured as a required branch policy. This avoids
+# implying that YAML PR triggers protect dev or main.
+pr: none
+
+schedules: []
+
+variables:
+  nodeVersion: '26.13.0'
+  npmVersion: '12.2.3'
+  npmCachePath: '$(Pipeline.Workspace)/.npm'
+  releaseArtifactName: 'release-package'
+
+pool:
+  vmImage: ubuntu-24.04
+
+stages:
+  - stage: Quality
+    displayName: Validate and package
+    jobs:
+      - job: Quality
+        displayName: Application quality gates
+        workspace:
+          clean: all
+        steps:
+          - checkout: self
+            clean: true
+            fetchDepth: 0
+            persistCredentials: false
+
+          - template: pipelines/templates/quality-steps.yml
+            parameters:
+              nodeVersion: $(nodeVersion)
+              npmVersion: $(npmVersion)
+              npmCachePath: $(npmCachePath)
+
+          - script: >-
+              node pipelines/scripts/create-release-package.mjs --source dist --output
+              "$(Build.ArtifactStagingDirectory)/release/app.zip"
+            displayName: Package the tested production output
+            condition: >-
+              and(
+                eq(variables['Agent.JobStatus'], 'Succeeded'),
+                eq(variables['Build.SourceBranch'], 'refs/heads/dev'),
+                ne(variables['Build.Reason'], 'PullRequest')
+              )
+
+          - pwsh: |
+              $source = (Resolve-Path -LiteralPath 'dist').Path
+              $archive = [System.IO.Compression.ZipFile]::OpenRead($env:RELEASE_ZIP)
+              try {
+                $entries = @($archive.Entries | Where-Object Name | ForEach-Object FullName)
+                $builtFiles = @(Get-ChildItem -LiteralPath $source -Recurse -File -Force | ForEach-Object {
+                  [System.IO.Path]::GetRelativePath($source, $_.FullName).Replace('\', '/')
+                })
+                if (Compare-Object -ReferenceObject $builtFiles -DifferenceObject $entries -CaseSensitive) {
+                  throw 'The release ZIP must contain the exact dist file layout at its root.'
+                }
+                if (-not ($entries -clike 'assets/*.css')) {
+                  throw 'The release ZIP must contain the generated stylesheet in assets/.'
+                }
+              } finally {
+                $archive.Dispose()
+              }
+            displayName: Verify the IIS ZIP root and built assets
+            condition: >-
+              and(
+                eq(variables['Agent.JobStatus'], 'Succeeded'),
+                eq(variables['Build.SourceBranch'], 'refs/heads/dev'),
+                ne(variables['Build.Reason'], 'PullRequest')
+              )
+            env:
+              RELEASE_ZIP: '$(Build.ArtifactStagingDirectory)/release/app.zip'
+
+          - script: >-
+              node pipelines/scripts/create-release-manifest.mjs --package
+              "$(Build.ArtifactStagingDirectory)/release/app.zip" --output
+              "$(Build.ArtifactStagingDirectory)/release/release-manifest.json" --artifact-name
+              "$(releaseArtifactName)"
+            displayName: Create artifact provenance manifest
+            condition: >-
+              and(
+                eq(variables['Agent.JobStatus'], 'Succeeded'),
+                eq(variables['Build.SourceBranch'], 'refs/heads/dev'),
+                ne(variables['Build.Reason'], 'PullRequest')
+              )
+
+          - task: PublishPipelineArtifact@1
+            displayName: Publish release-eligible package and manifest
+            condition: >-
+              and(
+                eq(variables['Agent.JobStatus'], 'Succeeded'),
+                eq(variables['Build.SourceBranch'], 'refs/heads/dev'),
+                ne(variables['Build.Reason'], 'PullRequest')
+              )
+            inputs:
+              targetPath: '$(Build.ArtifactStagingDirectory)/release'
+              artifact: $(releaseArtifactName)
+              publishLocation: pipeline
+
+      - job: PromotionPolicy
+        displayName: Validate pull request promotion policy
+        condition: eq(variables['Build.Reason'], 'PullRequest')
+        workspace:
+          clean: all
+        steps:
+          - bash: |
+              case "${SYSTEM_PULLREQUEST_TARGETBRANCH:-}" in
+                refs/heads/dev|refs/heads/main) ;;
+                *) echo 'Azure Repos must supply a recognized PR target branch.' >&2; exit 1 ;;
+              esac
+            displayName: Require Azure Repos policy metadata
+
+          - checkout: self
+            clean: true
+            fetchDepth: 0
+            persistCredentials: false
+            condition:
+              and(succeeded(), eq(variables['System.PullRequest.TargetBranch'], 'refs/heads/main'))
+
+          - task: NodeTool@0
+            displayName: Use Node.js $(nodeVersion)
+            inputs:
+              versionSpec: $(nodeVersion)
+            condition: >-
+              and(succeeded(), eq(variables['System.PullRequest.TargetBranch'], 'refs/heads/main'))
+
+          - script: node pipelines/scripts/validate-main-promotion.mjs
+            name: mainPromotion
+            displayName: Validate dev-only main promotion and exact CI run
+            condition: >-
+              and(
+                succeeded(),
+                eq(variables['Build.Reason'], 'PullRequest'),
+                eq(variables['System.PullRequest.TargetBranch'], 'refs/heads/main')
+              )
+            env:
+              SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+              TRUSTED_CI_DEFINITION_ID: $(System.DefinitionId)
+
+          - task: DownloadPipelineArtifact@2
+            displayName: Download main promotion candidate by exact CI run ID
+            condition: >-
+              and(
+                succeeded(),
+                eq(variables['Build.Reason'], 'PullRequest'),
+                eq(variables['System.PullRequest.TargetBranch'], 'refs/heads/main')
+              )
+            inputs:
+              buildType: specific
+              project: $(System.TeamProjectId)
+              definition: $(System.DefinitionId)
+              buildVersionToDownload: specific
+              buildId: $(mainPromotion.ciRunId)
+              artifactName: $(releaseArtifactName)
+              targetPath: '$(Pipeline.Workspace)/main-promotion-candidate'
+
+          - script: >-
+              node pipelines/scripts/verify-release-artifact.mjs --package
+              "$(Pipeline.Workspace)/main-promotion-candidate/app.zip" --manifest
+              "$(Pipeline.Workspace)/main-promotion-candidate/release-manifest.json" --repository-id
+              "$(Build.Repository.ID)" --source-commit "$(mainPromotion.sourceCommit)" --source-tree
+              "$(mainPromotion.sourceTree)" --ci-definition-id "$(System.DefinitionId)" --ci-run-id
+              "$(mainPromotion.ciRunId)" --artifact-name "$(releaseArtifactName)"
+            displayName: Verify main promotion artifact integrity
+            condition: >-
+              and(
+                succeeded(),
+                eq(variables['Build.Reason'], 'PullRequest'),
+                eq(variables['System.PullRequest.TargetBranch'], 'refs/heads/main')
+              )

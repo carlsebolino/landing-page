@@ -1,0 +1,105 @@
+parameters:
+  - name: nodeVersion
+    type: string
+  - name: npmVersion
+    type: string
+  - name: npmCachePath
+    type: string
+
+steps:
+  - task: NodeTool@0
+    displayName: Use Node.js ${{ parameters.nodeVersion }}
+    inputs:
+      versionSpec: ${{ parameters.nodeVersion }}
+
+  - task: UseDotNet@2
+    displayName: Use .NET SDK for coverage publication
+    inputs:
+      packageType: sdk
+      version: '10.0.404'
+
+  - task: Cache@2
+    displayName: Restore npm download cache
+    inputs:
+      key: 'npm | "$(Agent.OS)" | package-lock.json'
+      restoreKeys: |
+        npm | "$(Agent.OS)"
+      path: ${{ parameters.npmCachePath }}
+
+  - bash: |
+      set -euo pipefail
+      if [[ "$(npm --version)" != "$EXPECTED_NPM_VERSION" ]]; then
+        npm install --global --no-audit --no-fund "npm@$EXPECTED_NPM_VERSION"
+      fi
+      test "$(npm --version)" = "$EXPECTED_NPM_VERSION"
+    displayName: Use npm ${{ parameters.npmVersion }}
+    env:
+      EXPECTED_NPM_VERSION: ${{ parameters.npmVersion }}
+      NPM_CONFIG_CACHE: ${{ parameters.npmCachePath }}
+
+  - script: npm ci
+    displayName: Install locked dependencies
+    env:
+      HUSKY: '0'
+      NPM_CONFIG_CACHE: ${{ parameters.npmCachePath }}
+
+  - script: npm run format:check
+    displayName: Check formatting
+
+  - script: npm run lint
+    displayName: Lint code and styles
+
+  - script: npm run typecheck
+    displayName: Check TypeScript types
+
+  - script: npm run test:coverage
+    displayName: Run unit and pipeline-script tests with coverage
+    env:
+      CI: 'true'
+
+  - script: npm run build
+    displayName: Build production assets
+
+  - script: npx playwright install --with-deps chromium
+    displayName: Install Chromium test runtime
+
+  - script: npm run test:e2e:ci
+    displayName: Test production build and accessibility
+    env:
+      CI: 'true'
+
+  - script: npm audit --audit-level=high
+    displayName: Enforce high-severity dependency policy
+
+  - task: PublishTestResults@2
+    displayName: Publish automated test results
+    condition: succeededOrFailed()
+    inputs:
+      testResultsFormat: JUnit
+      testResultsFiles: 'test-results/*-junit.xml'
+      failTaskOnFailedTests: true
+      failTaskOnMissingResultsFile: false
+      testRunTitle: Frontend starter tests
+
+  - task: PublishCodeCoverageResults@2
+    displayName: Publish unit coverage
+    condition: succeededOrFailed()
+    inputs:
+      summaryFileLocation: '$(System.DefaultWorkingDirectory)/coverage/cobertura-coverage.xml'
+      pathToSources: '$(System.DefaultWorkingDirectory)'
+      failIfCoverageEmpty: true
+
+  - bash: |
+      if [[ -d playwright-report ]]; then
+        echo '##vso[task.setvariable variable=hasBrowserDiagnostics]true'
+      fi
+    displayName: Detect available browser diagnostics
+    condition: failed()
+
+  - task: PublishPipelineArtifact@1
+    displayName: Publish browser diagnostics
+    condition: and(failed(), eq(variables['hasBrowserDiagnostics'], 'true'))
+    inputs:
+      targetPath: '$(System.DefaultWorkingDirectory)/playwright-report'
+      artifact: browser-diagnostics-$(System.JobAttempt)
+      publishLocation: pipeline

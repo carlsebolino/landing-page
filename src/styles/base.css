@@ -1,0 +1,32 @@
+:root {
+  color-scheme: light;
+}
+
+body {
+  margin: 0;
+  color: #182230;
+  background: #fff;
+  font-family: system-ui, sans-serif;
+  line-height: 1.6;
+}
+
+main {
+  max-width: 48rem;
+  margin-inline: auto;
+  padding: clamp(2rem, 8vw, 6rem) 1rem;
+}
+
+h1 {
+  margin-block: 0 0.5rem;
+  font-size: clamp(1.75rem, 5vw, 3rem);
+  line-height: 1.2;
+}
+
+p {
+  margin: 0;
+}
+
+:focus-visible {
+  outline: 0.125rem solid #175cd3;
+  outline-offset: 0.125rem;
+}
