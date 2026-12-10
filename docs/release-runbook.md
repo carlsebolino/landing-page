@@ -2,14 +2,16 @@
 
 ## Preconditions
 
-- `dev` and `main` policies, reviews, CI ID, artifact retention, environment checks, exclusive lock,
-  workload-identity service connection, App Service/slot, networking, authentication, URLs, and
-  smoke identity are configured and verified in a non-production environment.
+- `dev` and `main` policies, reviews, CI pipeline registration, artifact retention, environment
+  checks, exclusive lock, workload-identity service connection, App Service/slot, networking,
+  authentication, Azure-reported default hostnames (or approved custom-origin overrides), and smoke
+  identity are configured and verified in a non-production environment.
 - The exact promoted dev CI run remains successful and retained with `release-package/app.zip` and
   `release-manifest.json`.
 - For an existing deployment, the last production release evidence and retained rollback artifact
   are available.
-- No required `REPLACE_WITH_*` placeholder remains.
+- The restricted `frontend-starter-release` variable group exists, is authorized only for the
+  release definition, and contains every required target identifier.
 
 ## Normal release
 
@@ -19,8 +21,9 @@
    commit's dev package. Obtain independent approval and complete with a basic/no-fast-forward
    merge; keep `dev`.
 3. The main branch trigger starts release. It requires a two-parent merge, identifies the second
-   parent, corroborates the completed PR, checks equal trees, selects the highest eligible trusted
-   dev run for that exact commit, and verifies its separate manifest and SHA-256.
+   parent, corroborates the completed PR, and checks equal trees. It resolves the registered CI
+   definition, selects the highest eligible dev run for that exact commit, and verifies its separate
+   manifest and SHA-256.
 4. After the protected environment lock is acquired, release downloads by the recorded run ID and
    reverifies against the selected digest. A changed `main` head or a newer active or successful
    release blocks the stale run.

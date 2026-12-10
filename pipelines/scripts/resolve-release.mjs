@@ -2,7 +2,12 @@ import { execFileSync } from 'node:child_process';
 import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-import { createProjectApiUrl, getAzureJson, getAzurePages } from './lib/azure-api.mjs';
+import {
+  createProjectApiUrl,
+  getAzureJson,
+  getAzurePages,
+  resolveCiDefinitionId,
+} from './lib/azure-api.mjs';
 import { parseArguments, requireEnvironment, setAzureVariable } from './lib/cli.mjs';
 import {
   assertMatchingTrees,
@@ -20,10 +25,6 @@ const projectId = requireEnvironment('SYSTEM_TEAMPROJECTID');
 const repositoryId = requireEnvironment('BUILD_REPOSITORY_ID');
 const mergeCommit = assertFullSha(requireEnvironment('BUILD_SOURCEVERSION'), 'Main merge commit');
 const token = requireEnvironment('SYSTEM_ACCESSTOKEN');
-const ciDefinitionId = Number(requireEnvironment('TRUSTED_CI_DEFINITION_ID'));
-if (!Number.isSafeInteger(ciDefinitionId) || ciDefinitionId <= 0) {
-  throw new Error('TRUSTED_CI_DEFINITION_ID must be a positive integer.');
-}
 const requestedRunId = parseReleaseRequest({
   sourceRef: requireEnvironment('BUILD_SOURCEBRANCH'),
   reason: requireEnvironment('BUILD_REASON'),
@@ -60,6 +61,10 @@ const pullRequest = findCompletedPromotionPullRequest(pullRequests, {
   repositoryId,
 });
 
+const ciDefinitionId = await resolveCiDefinitionId(
+  { collectionUri, projectId, repositoryId },
+  token,
+);
 const buildsUrl = createProjectApiUrl(collectionUri, projectId, '_apis/build/builds', {
   definitions: String(ciDefinitionId),
   branchName: 'refs/heads/dev',
@@ -92,6 +97,7 @@ await writeFile(outputPath, `${JSON.stringify(selection, undefined, 2)}\n`, { fl
 
 setAzureVariable('sourceCommit', selection.sourceCommit, { isOutput: true });
 setAzureVariable('sourceTree', selection.sourceTree, { isOutput: true });
+setAzureVariable('ciDefinitionId', selection.ciDefinitionId, { isOutput: true });
 setAzureVariable('ciRunId', selection.ciRunId, { isOutput: true });
 setAzureVariable('pullRequestId', selection.pullRequestId, { isOutput: true });
 console.log(`Selected trusted dev CI run ${selection.ciRunId} for ${selection.sourceCommit}.`);

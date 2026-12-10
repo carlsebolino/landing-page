@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { getAzureJson, getAzurePages } from '../../pipelines/scripts/lib/azure-api.mjs';
+import {
+  getAzureJson,
+  getAzurePages,
+  resolveCiDefinitionId,
+} from '../../pipelines/scripts/lib/azure-api.mjs';
 
 const endpoint = 'https://dev.azure.com/example/project/_apis/build/builds?api-version=7.1';
 
@@ -45,5 +49,73 @@ describe('Azure DevOps metadata requests', () => {
       endpoint,
       expect.objectContaining({ method: 'POST', body: JSON.stringify(query), redirect: 'error' }),
     );
+  });
+});
+
+describe('trusted CI definition lookup', () => {
+  const context = {
+    collectionUri: 'https://dev.azure.com/example/',
+    projectId: 'project',
+    repositoryId: 'repository',
+  };
+  const ci = {
+    id: 42,
+    name: 'Renamed CI pipeline',
+    repository: { id: context.repositoryId, type: 'TfsGit' },
+    process: { yamlFilename: '/azure-pipelines-ci.yml' },
+  };
+
+  it.each(['/azure-pipelines-ci.yml', 'azure-pipelines-ci.yml'])(
+    'resolves the registered definition for %s in the current project and repository',
+    async (yamlFilename) => {
+      const request = vi.fn().mockResolvedValueOnce(
+        Response.json({
+          value: [
+            { ...ci, id: 41, process: { yamlFilename: '/different-ci.yml' } },
+            { ...ci, process: { yamlFilename } },
+          ],
+        }),
+      );
+
+      await expect(resolveCiDefinitionId(context, 'test-token', request)).resolves.toBe(42);
+      const [requestUrl] = request.mock.calls[0];
+      const url = new URL(requestUrl);
+      expect(url.pathname).toBe('/example/project/_apis/build/definitions');
+      expect(Object.fromEntries(url.searchParams)).toEqual({
+        repositoryId: context.repositoryId,
+        repositoryType: 'TfsGit',
+        includeAllProperties: 'true',
+        'api-version': '7.1',
+      });
+    },
+  );
+
+  it.each([
+    ['missing', []],
+    ['wrong repository', [{ ...ci, repository: { ...ci.repository, id: 'other' } }]],
+    ['wrong repository type', [{ ...ci, repository: { ...ci.repository, type: 'GitHub' } }]],
+    ['different YAML', [{ ...ci, process: { yamlFilename: '/azure-pipelines-release.yml' } }]],
+    ['invalid ID', [{ ...ci, id: 0 }]],
+  ])('rejects a %s CI definition', async (_reason, value) => {
+    const request = vi.fn().mockResolvedValueOnce(Response.json({ value }));
+    await expect(resolveCiDefinitionId(context, 'test-token', request)).rejects.toThrow(
+      /exactly one readable/u,
+    );
+  });
+
+  it('rejects duplicate matching definitions across pages', async () => {
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json({ value: [ci] }, { headers: { 'x-ms-continuationtoken': 'next' } }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({ value: [{ ...ci, id: 43, name: 'Other CI pipeline' }] }),
+      );
+
+    await expect(resolveCiDefinitionId(context, 'test-token', request)).rejects.toThrow(
+      /exactly one readable/u,
+    );
+    expect(request).toHaveBeenCalledTimes(2);
   });
 });

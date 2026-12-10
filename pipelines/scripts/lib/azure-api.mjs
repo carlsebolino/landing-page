@@ -63,3 +63,32 @@ export function createProjectApiUrl(collectionUri, projectId, path, query) {
   }
   return url.href;
 }
+
+export async function resolveCiDefinitionId(
+  { collectionUri, projectId, repositoryId },
+  token,
+  fetchImplementation = fetch,
+) {
+  const yamlPath = 'azure-pipelines-ci.yml';
+  const url = createProjectApiUrl(collectionUri, projectId, '_apis/build/definitions', {
+    repositoryId,
+    repositoryType: 'TfsGit',
+    includeAllProperties: 'true',
+    'api-version': '7.1',
+  });
+  const definitions = await getAzurePages(url, token, fetchImplementation);
+  const matches = definitions.filter(
+    (definition) =>
+      definition?.repository?.id === repositoryId &&
+      definition?.repository?.type === 'TfsGit' &&
+      [yamlPath, `/${yamlPath}`].includes(definition?.process?.yamlFilename),
+  );
+
+  const id = matches[0]?.id;
+  if (matches.length !== 1 || !Number.isSafeInteger(id) || id <= 0) {
+    throw new Error(
+      `Expected exactly one readable CI pipeline using ${yamlPath} in this repository.`,
+    );
+  }
+  return id;
+}

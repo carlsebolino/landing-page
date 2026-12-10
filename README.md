@@ -104,8 +104,11 @@ original package by CI run ID, ZIP-deploys to `staging` with remote build and au
 and explicitly swaps only after staging passes smoke checks. Production is then verified against the
 same artifact identity.
 
-Administrators supply the target values, authorize the service connection, configure the protected
-environment and exclusive lock, and validate IIS and the slot transaction in a non-production app.
+Administrators keep the Azure target identifiers in a release-only Library variable group, authorize
+the service connection, configure the protected environment and exclusive lock, and validate IIS and
+the slot transaction in a non-production app. The release discovers the production and staging
+default HTTPS origins from Azure, so their URLs do not need to be copied into pipeline
+configuration. It also finds the registered CI definition by repository and YAML path.
 [App Service setup](AZURE_APP_SERVICE_SETUP.md) · [Branch policies](AZURE_DEVOPS_BRANCH_SETUP.md) ·
 [Release and rollback](docs/release-runbook.md)
 
@@ -116,8 +119,8 @@ environment and exclusive lock, and validate IIS and the slot transaction in a n
 - **Hook did not install:** run `npm run prepare`; verify Git can execute `.husky/pre-commit` and
   `.husky/pre-push`.
 - **Azure package not published:** only a fully successful, non-PR `refs/heads/dev` run is eligible.
-- **Release pipeline fails immediately:** replace every required placeholder and complete all
-  administrator/environment checks before queuing it.
+- **Release pipeline fails immediately:** create and authorize `frontend-starter-release`, verify
+  all required group values, and complete the administrator/environment checks before queuing it.
 
 Architecture and operational decisions are documented in
 [docs/architecture.md](docs/architecture.md).

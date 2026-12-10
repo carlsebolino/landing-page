@@ -46,8 +46,9 @@ The CI and release trust boundaries are separate:
    artifact name, and the final ZIP SHA-256.
 4. Main PR validation allows only `dev`, requires proposed-tree equality, resolves an exact eligible
    dev run, downloads its artifact, and checks manifest/digest.
-5. After a protected two-parent merge, release repeats PR/tree/run/digest checks and downloads by
-   explicit run ID. It performs no install, build, or repackaging.
+5. After a protected two-parent merge, release resolves the registered CI definition by repository
+   and YAML path. It repeats PR/tree/run/digest checks and downloads the original ZIP by explicit
+   run ID.
 6. An Azure environment exclusive lock covers staging deployment, readiness/identity checks, the
    final stale-run check, one explicit swap, production verification, and any verified swap-back.
 

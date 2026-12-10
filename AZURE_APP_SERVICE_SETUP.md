@@ -51,10 +51,11 @@ not assume these names are available.
 | Azure DevOps service connection | `sc-frontend-starter`                                            |
 | Azure DevOps environment        | `application-portal-production`                                  |
 
-Use the actual hostnames displayed in Azure Overview for production and staging; newer default
-domains may include a generated suffix. Do not construct hostnames in the release script. Use actual
-Azure resource names for deployment commands and pipeline parameters. Tag resources with owner,
-application, environment and cost center as required.
+Review the actual hostnames displayed in Azure Overview for production and staging; newer default
+domains may include a generated suffix. The release pipeline queries each resource's
+`defaultHostName` through Azure Resource Manager, so administrators do not copy, construct, or keep
+those URLs synchronized in YAML. Use actual Azure resource names for deployment commands and
+pipeline variables. Tag resources with owner, application, environment and cost center as required.
 
 ## 3. Create the Web App in Azure Portal
 
@@ -77,7 +78,7 @@ application, environment and cost center as required.
    Application Insights is not required for static serving, and log ingestion may incur charges. Add
    approved tags.
 6. Review the SKU, expected cost, region, and access policy. Select **Review + create > Create**
-   only when authorized. Open the resource and record its actual hostname, plan and resource ID.
+   only when authorized. Open the resource and verify its actual hostname, plan and resource ID.
    Check **Scale up** and **Scale out** (or the plan's equivalent menus) to confirm SKU and instance
    count; don't change an existing shared plan without owner approval.
 
@@ -85,8 +86,8 @@ application, environment and cost center as required.
 
 1. Open the Web App > **Deployment > Deployment slots > Add Slot**.
 2. Name it `staging`. Clone production configuration if appropriate, then independently review all
-   settings (cloning does not copy everything, including private endpoints). The staging hostname is
-   separate; record it from Overview.
+   settings (cloning does not copy everything, including private endpoints). Verify that Azure
+   reports a separate staging default hostname; the release pipeline discovers it automatically.
 3. Keep staging at 0% automatic traffic routing; this does not restrict direct access to the staging
    URL. Configure access restrictions/authentication separately. Disable auto swap; only the release
    pipeline may explicitly swap after successful smoke tests.
@@ -183,22 +184,31 @@ pass.
    protected main merge and successful gates. Keep all production deployment paths, including manual
    rollback, coordinated with the same lock or a documented maintenance freeze; an out-of-band
    portal operation does not automatically acquire the pipeline lock.
-5. Record these non-secret values using the variable names in `azure-pipelines-release.yml`:
+5. Create the restricted `frontend-starter-release` Library variable group and authorize it only for
+   the release pipeline. Store these non-secret values there:
 
-| YAML variable            | Value                             |
-| ------------------------ | --------------------------------- |
-| `azureServiceConnection` | Actual service connection name    |
-| `resourceGroupName`      | Actual Web App resource group     |
-| `appServiceName`         | Actual Web App name               |
-| `releaseEnvironment`     | Actual protected environment name |
-| `stagingUrl`             | Actual staging HTTPS URL          |
-| `productionUrl`          | Actual production HTTPS URL       |
-| `trustedCiDefinitionId`  | Trusted registered CI pipeline ID |
+| Variable                     | Value                                                  |
+| ---------------------------- | ------------------------------------------------------ |
+| `azureServiceConnection`     | Actual service connection name                         |
+| `resourceGroupName`          | Actual Web App resource group                          |
+| `appServiceName`             | Actual Web App name                                    |
+| `releaseEnvironment`         | Actual protected environment name                      |
+| `stagingSmokeUrlOverride`    | Optional approved custom HTTPS origin; otherwise empty |
+| `productionSmokeUrlOverride` | Optional approved custom HTTPS origin; otherwise empty |
 
-Store these in approved pipeline settings or repository configuration as appropriate; keep
-credentials out of YAML and Git. Configure artifact retention, branch protection and the main
-provenance gate using `AZURE_DEVOPS_BRANCH_SETUP.md`. Do not turn on release credentials/triggers
-before those controls are ready.
+Do not grant the group to all pipelines or allow queue-time overrides. Follow
+`docs/azure-devops-setup.md` for the Library steps and CI pipeline registration. The release finds
+the registered CI definition automatically using its repository and YAML path. Configure artifact
+retention, branch protection and the main provenance gate using `AZURE_DEVOPS_BRANCH_SETUP.md`. Do
+not turn on release credentials/triggers before those controls are ready.
+
+The service connection, resource group, Web App, and environment specify the deployment target and
+its permissions. Keeping them in the restricted group avoids repository-specific values in YAML
+without broad discovery permissions. In contrast, the release obtains the two default HTTPS origins
+from the selected App Service and `staging` slot after it authenticates. Leave both override
+variables empty for the normal setup. Use overrides only when policy requires smoke checks through
+approved custom domains; each override must be an HTTPS origin with no path or query string, and the
+two origins must be distinct.
 
 ## 8. Build and deploy (how the pipeline works)
 
@@ -210,17 +220,18 @@ separate provenance manifest; do not package source, dependencies or a containin
 The manifest and SHA-256 identify the artifact; a checksum alone is not a signature.
 
 Release verifies the successful dev artifact by commit, tree, run ID, and ZIP digest. Under the
-environment lock, it checks that remote build and auto-swap are disabled on both slots and that both
-slots use ZIP extraction. `AzureWebApp@1` deploys the unchanged ZIP to `staging`. Smoke checks
-validate the HTML, referenced assets, and version. `AzureAppServiceManage@0` explicitly swaps into
-production after staging and staleness checks pass. Verify the complete transaction, including
-identity and rollback, in a non-production environment before authorizing releases.
+environment lock, it resolves the production and staging default hostnames from Azure, checks that
+remote build and auto-swap are disabled on both slots, and confirms that both slots use ZIP
+extraction. `AzureWebApp@1` deploys the unchanged ZIP to `staging`. Smoke checks validate the HTML,
+referenced assets, and version. `AzureAppServiceManage@0` explicitly swaps into production after
+staging and staleness checks pass. Verify the complete transaction, including hostname resolution,
+identity, and rollback, in a non-production environment before authorizing releases.
 
 ## 9. Commissioning and rollback checklist
 
 - [ ] Plan SKU, region, cost, ownership, capacity and security policy approved.
-- [ ] Production and staging exist on the same plan; actual hostnames recorded; no automatic swap or
-      independent deployment integration.
+- [ ] Production and staging exist on the same plan; Azure reports distinct, reachable default
+      hostnames; no automatic swap or independent deployment integration.
 - [ ] HTTPS, TLS, access controls, default document, build settings and publishing authentication
       verified on both slots.
 - [ ] Authorized release agent can reach both application and SCM endpoints; CI/PR jobs lack

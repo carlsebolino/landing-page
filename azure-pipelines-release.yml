@@ -16,18 +16,15 @@ parameters:
     type: boolean
     default: false
 
-# Replace these placeholders in an authorized Azure DevOps configuration change.
-# Keep the service connection restricted to this release definition.
+# Keep target-specific values in this release-only variable group and authorize it
+# only for the release pipeline. App Service smoke-test URLs are discovered from
+# Azure unless the group's optional custom-domain overrides are set.
 variables:
-  nodeVersion: '26.13.0'
-  trustedCiDefinitionId: 'REPLACE_WITH_CI_PIPELINE_ID'
-  azureServiceConnection: 'REPLACE_WITH_WIF_SERVICE_CONNECTION'
-  appServiceName: 'REPLACE_WITH_APP_SERVICE_NAME'
-  resourceGroupName: 'REPLACE_WITH_RESOURCE_GROUP'
-  releaseEnvironment: 'application-portal-production'
-  stagingUrl: 'https://REPLACE_WITH_STAGING_HOSTNAME'
-  productionUrl: 'https://REPLACE_WITH_PRODUCTION_HOSTNAME'
-  releaseArtifactName: 'release-package'
+  - group: frontend-starter-release
+  - name: nodeVersion
+    value: '26.13.0'
+  - name: releaseArtifactName
+    value: 'release-package'
 
 pool:
   vmImage: ubuntu-24.04
@@ -61,7 +58,7 @@ stages:
 
           - bash: |
               set -eu
-              for setting in CI_DEFINITION SERVICE_CONNECTION APP_NAME RESOURCE_GROUP STAGING_URL PRODUCTION_URL; do
+              for setting in SERVICE_CONNECTION APP_NAME RESOURCE_GROUP RELEASE_ENVIRONMENT; do
                 value="${!setting}"
                 if [[ -z "$value" || "$value" == *REPLACE_WITH_* ]]; then
                   echo "Configure $setting before running the release pipeline." >&2
@@ -70,12 +67,10 @@ stages:
               done
             displayName: Require approved release configuration
             env:
-              CI_DEFINITION: $(trustedCiDefinitionId)
-              SERVICE_CONNECTION: ${{ variables.azureServiceConnection }}
+              SERVICE_CONNECTION: $(azureServiceConnection)
               APP_NAME: $(appServiceName)
               RESOURCE_GROUP: $(resourceGroupName)
-              STAGING_URL: $(stagingUrl)
-              PRODUCTION_URL: $(productionUrl)
+              RELEASE_ENVIRONMENT: $(releaseEnvironment)
 
           - script: >-
               node pipelines/scripts/resolve-release.mjs --output
@@ -84,7 +79,6 @@ stages:
             displayName: Resolve exact trusted dev CI run
             env:
               SYSTEM_ACCESSTOKEN: $(System.AccessToken)
-              TRUSTED_CI_DEFINITION_ID: $(trustedCiDefinitionId)
               REQUESTED_CI_RUN_ID: ${{ parameters.ciRunId }}
               FIRST_DEPLOYMENT: '${{ parameters.firstDeployment }}'
 
@@ -93,7 +87,7 @@ stages:
             inputs:
               buildType: specific
               project: $(System.TeamProjectId)
-              definition: $(trustedCiDefinitionId)
+              definition: $(selection.ciDefinitionId)
               buildVersionToDownload: specific
               buildId: $(selection.ciRunId)
               artifactName: $(releaseArtifactName)
@@ -104,7 +98,7 @@ stages:
               "$(Pipeline.Workspace)/selected-release/app.zip" --manifest
               "$(Pipeline.Workspace)/selected-release/release-manifest.json" --repository-id
               "$(Build.Repository.ID)" --source-commit "$(selection.sourceCommit)" --source-tree
-              "$(selection.sourceTree)" --ci-definition-id "$(trustedCiDefinitionId)" --ci-run-id
+              "$(selection.sourceTree)" --ci-definition-id "$(selection.ciDefinitionId)" --ci-run-id
               "$(selection.ciRunId)" --artifact-name "$(releaseArtifactName)" --publish-digest true
             name: verified
             displayName: Verify selected package manifest and checksum
@@ -124,12 +118,14 @@ stages:
     jobs:
       - deployment: Promote
         displayName: Promote exact package through staging
-        environment: ${{ variables.releaseEnvironment }}
+        environment: $(releaseEnvironment)
         workspace:
           clean: all
         variables:
           sourceCommit: $[ stageDependencies.Provenance.Resolve.outputs['selection.sourceCommit'] ]
           sourceTree: $[ stageDependencies.Provenance.Resolve.outputs['selection.sourceTree'] ]
+          selectedCiDefinitionId:
+            $[ stageDependencies.Provenance.Resolve.outputs['selection.ciDefinitionId'] ]
           selectedCiRunId: $[ stageDependencies.Provenance.Resolve.outputs['selection.ciRunId'] ]
           selectedDigest:
             $[ stageDependencies.Provenance.Resolve.outputs['verified.packageSha256'] ]
@@ -162,7 +158,7 @@ stages:
                   inputs:
                     buildType: specific
                     project: $(System.TeamProjectId)
-                    definition: $(trustedCiDefinitionId)
+                    definition: $(selectedCiDefinitionId)
                     buildVersionToDownload: specific
                     buildId: $(selectedCiRunId)
                     artifactName: $(releaseArtifactName)
@@ -173,7 +169,7 @@ stages:
                     "$(Pipeline.Workspace)/selected-release/app.zip" --manifest
                     "$(Pipeline.Workspace)/selected-release/release-manifest.json" --repository-id
                     "$(Build.Repository.ID)" --source-commit "$(sourceCommit)" --source-tree
-                    "$(sourceTree)" --ci-definition-id "$(trustedCiDefinitionId)" --ci-run-id
+                    "$(sourceTree)" --ci-definition-id "$(selectedCiDefinitionId)" --ci-run-id
                     "$(selectedCiRunId)" --artifact-name "$(releaseArtifactName)"
                     --expected-package-sha256 "$(selectedDigest)"
                   displayName: Reverify package after environment lock
@@ -182,6 +178,57 @@ stages:
                   displayName: Reject a superseded release after lock acquisition
                   env:
                     SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+
+                - task: AzureCLI@2
+                  displayName: Resolve App Service smoke-test URLs
+                  inputs:
+                    azureSubscription: $(azureServiceConnection)
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    visibleAzLogin: false
+                    inlineScript: |
+                      set -euo pipefail
+
+                      production_hostname="$(az webapp show --resource-group "$RESOURCE_GROUP" --name "$APP_NAME" \
+                        --query defaultHostName --output tsv --only-show-errors)"
+                      staging_hostname="$(az webapp show --resource-group "$RESOURCE_GROUP" --name "$APP_NAME" \
+                        --slot staging --query defaultHostName --output tsv --only-show-errors)"
+
+                      if [[ -z "$production_hostname" || -z "$staging_hostname" ]]; then
+                        echo 'Azure did not return both App Service default hostnames.' >&2
+                        exit 1
+                      fi
+
+                      resolve_url() {
+                        local override="$1"
+                        local hostname="$2"
+                        if [[ -n "$override" ]]; then
+                          if [[ ! "$override" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?/?$ ]]; then
+                            echo 'Smoke URL overrides must be HTTPS origins without paths or query strings.' >&2
+                            exit 1
+                          fi
+                          printf '%s' "${override%/}"
+                        else
+                          printf 'https://%s' "$hostname"
+                        fi
+                      }
+
+                      production_url="$(resolve_url "$PRODUCTION_URL_OVERRIDE" "$production_hostname")"
+                      staging_url="$(resolve_url "$STAGING_URL_OVERRIDE" "$staging_hostname")"
+                      if [[ "${production_url,,}" == "${staging_url,,}" ]]; then
+                        echo 'Production and staging smoke-test origins must be distinct.' >&2
+                        exit 1
+                      fi
+
+                      echo "Using production smoke-test origin: $production_url"
+                      echo "Using staging smoke-test origin: $staging_url"
+                      echo "##vso[task.setvariable variable=productionUrl;isReadOnly=true]$production_url"
+                      echo "##vso[task.setvariable variable=stagingUrl;isReadOnly=true]$staging_url"
+                  env:
+                    RESOURCE_GROUP: $(resourceGroupName)
+                    APP_NAME: $(appServiceName)
+                    PRODUCTION_URL_OVERRIDE: $(productionSmokeUrlOverride)
+                    STAGING_URL_OVERRIDE: $(stagingSmokeUrlOverride)
 
                 - script: >-
                     node pipelines/scripts/read-deployed-version.mjs --base-url "$PRODUCTION_URL"
@@ -200,7 +247,7 @@ stages:
                     Verify both slots use IIS ZIP extraction with build and auto-swap disabled
                   condition: and(succeeded(), eq(variables['alreadyDeployed'], 'false'))
                   inputs:
-                    azureSubscription: ${{ variables.azureServiceConnection }}
+                    azureSubscription: $(azureServiceConnection)
                     scriptType: bash
                     scriptLocation: inlineScript
                     visibleAzLogin: false
@@ -230,7 +277,7 @@ stages:
                   displayName: Deploy exact ZIP to staging slot
                   condition: and(succeeded(), eq(variables['alreadyDeployed'], 'false'))
                   inputs:
-                    azureSubscription: ${{ variables.azureServiceConnection }}
+                    azureSubscription: $(azureServiceConnection)
                     appType: webApp
                     appName: $(appServiceName)
                     deployToSlotOrASE: true
@@ -259,7 +306,7 @@ stages:
                   displayName: Swap verified staging slot into production
                   condition: and(succeeded(), eq(variables['alreadyDeployed'], 'false'))
                   inputs:
-                    azureSubscription: ${{ variables.azureServiceConnection }}
+                    azureSubscription: $(azureServiceConnection)
                     Action: 'Swap Slots'
                     WebAppName: $(appServiceName)
                     ResourceGroupName: $(resourceGroupName)
@@ -315,7 +362,7 @@ stages:
                       eq(variables['previousVersionKnown'], 'true')
                     )
                   inputs:
-                    azureSubscription: ${{ variables.azureServiceConnection }}
+                    azureSubscription: $(azureServiceConnection)
                     Action: 'Swap Slots'
                     WebAppName: $(appServiceName)
                     ResourceGroupName: $(resourceGroupName)

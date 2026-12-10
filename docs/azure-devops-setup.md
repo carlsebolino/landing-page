@@ -7,24 +7,43 @@ controls.
 
 ## Values administrators must supply
 
-Record approved values here through a reviewed change before enabling release:
+Create a Library variable group named `frontend-starter-release`. Add these non-secret variables and
+authorize the group only for **Frontend Starter - Release**:
 
-| Setting                   | Current value                                            |
-| ------------------------- | -------------------------------------------------------- |
-| CI pipeline ID            | `REPLACE_WITH_CI_PIPELINE_ID`                            |
-| Release pipeline ID       | `REPLACE_WITH_RELEASE_PIPELINE_ID`                       |
-| Azure service connection  | `REPLACE_WITH_WIF_SERVICE_CONNECTION`                    |
-| Azure environment         | `application-portal-production` (configured environment) |
-| Resource group            | `REPLACE_WITH_RESOURCE_GROUP`                            |
-| Windows App Service       | `REPLACE_WITH_APP_SERVICE_NAME`                          |
-| Staging slot/URL          | `staging` / `REPLACE_WITH_STAGING_HOSTNAME`              |
-| Production URL            | `REPLACE_WITH_PRODUCTION_HOSTNAME`                       |
-| Artifact retention window | `REPLACE_WITH_APPROVED_RETENTION`                        |
-| Production access policy  | `REPLACE_WITH_APPROVED_ENTRA_OR_PUBLIC_POLICY`           |
+| Variable                     | Value                                                |
+| ---------------------------- | ---------------------------------------------------- |
+| `azureServiceConnection`     | Exact workload-identity service connection name      |
+| `releaseEnvironment`         | Protected Azure DevOps environment name              |
+| `resourceGroupName`          | Actual Web App resource group                        |
+| `appServiceName`             | Actual Windows App Service name                      |
+| `stagingSmokeUrlOverride`    | Empty, or an approved custom staging HTTPS origin    |
+| `productionSmokeUrlOverride` | Empty, or an approved custom production HTTPS origin |
 
-Set `trustedCiDefinitionId` in `azure-pipelines-release.yml` to the registered CI definition ID. The
-main PR validation job uses its own definition ID. Replace the remaining release placeholders
-through maintainer review before authorizing the pipeline.
+In Azure DevOps, open **Pipelines > Library > + Variable group**, create the group, add the values,
+save it, and use **Pipeline permissions** to authorize only the release definition. Do not enable
+authorization for all pipelines or queue-time overrides. If the organization requires another group
+name, change the single `group:` reference in `azure-pipelines-release.yml` through maintainer
+review. Keep these project records outside the group: CI and release pipeline IDs, approved artifact
+retention window, production access policy, and results of the safe acceptance test.
+
+### CI registration and artifact selection
+
+Register one CI pipeline using `azure-pipelines-ci.yml` in this Azure Repos repository and project.
+The release resolves its definition ID automatically through the Azure DevOps Build Definitions API
+using the repository and YAML path. You can remove any existing `trustedCiDefinitionId` variable
+from the release group. The release stops if the lookup fails or returns multiple matches.
+
+The definition identifies the CI pipeline. The release separately selects a successful `dev` run for
+the exact promoted commit and verifies its ZIP against the manifest and checksum. It deploys that
+ZIP to `staging`, then swaps the smoke-tested slot into production.
+
+There are no required staging or production URL values. After authenticating with the configured
+service connection, the release queries Azure for the production Web App and `staging` slot
+`defaultHostName` values and uses their HTTPS origins for smoke checks. Leave both override
+variables empty unless an approved custom-domain configuration makes the default hostnames unusable.
+The connection and target identifiers remain explicit in the restricted group because they define
+the trust boundary and resource to deploy; selecting them by discovery would require broader
+permissions and could target the wrong pipeline or application.
 
 ## Pipeline registration and permissions
 
@@ -35,18 +54,19 @@ through maintainer review before authorizing the pipeline.
    target app and slots. The release needs to read both slots' configuration, deploy to staging, and
    swap the two slots. Keep service connection access restricted to this definition and configure a
    branch-control check requiring protected `refs/heads/main`.
-3. Allow the project build service to read builds/artifacts and the repository. Enable the job
-   access token only for the metadata calls used by validation/release scripts; do not make it a
-   secret variable or echo it.
+3. Allow the project build service to read the CI definition, builds, artifacts, and the repository.
+   Enable the job access token only for the metadata calls used by validation/release scripts; do
+   not make it a secret variable or echo it.
 4. Create and protect the named Azure environment and configure its exclusive lock. Restrict
    pipeline access to authorized deployment and recovery paths. The pipeline checks the live `main`
    ref and newer release runs after acquiring the lock and before swapping.
 5. Add any required independent approval/business-hours/Azure Monitor checks to the environment.
    Keep release and rollback under the same environment lock.
-6. If the app requires an authentication header, authorize a protected variable group or Key
-   Vault-backed group for the release definition only. Reference it under `stages.Deploy.variables`
-   with `- group: <approved-group>`. The deploy steps map `SMOKE_AUTH_HEADER_NAME` and secret
-   `SMOKE_AUTH_HEADER_VALUE` into the smoke-test process.
+6. If the app requires an authentication header, authorize a separate protected variable group or
+   Key Vault-backed group for the release definition only. Reference it under
+   `stages.Deploy.variables` with `- group: <approved-group>`. The deploy steps map
+   `SMOKE_AUTH_HEADER_NAME` and secret `SMOKE_AUTH_HEADER_VALUE` into the smoke-test process; never
+   grant them to CI/PR jobs.
 7. Restrict manual release queue permissions and queue-time variable overrides. Configure
    release-failure notifications and a way for the release owner to suspend promotions after an
    incident. Retain the dev run for every deployed package and each approved rollback package for
@@ -78,8 +98,10 @@ release pipeline as a PR build policy.
   leave `WEBSITE_RUN_FROM_PACKAGE` and `WEBSITE_RUN_FROM_ZIP` unset. Release checks the build, swap,
   and package mode settings before the `AzureWebApp@1` ZIP extraction step. See the
   [App Service administrator guide](../AZURE_APP_SERVICE_SETUP.md).
-- Configure distinct HTTPS origins for staging and production. The probes use root URLs and reject
-  redirects, so each endpoint must return site content directly to the agent.
+- Ensure Azure reports distinct production and staging default hostnames. The pipeline discovers
+  their HTTPS origins automatically. The probes use root URLs and reject redirects, so each endpoint
+  must return site content directly to the agent. If approved custom-domain-only access prevents
+  this, configure the two optional smoke URL overrides as distinct HTTPS origins.
 - The release YAML defaults to a Microsoft-hosted Ubuntu agent. For private endpoints or restrictive
   allowlists, configure the protected `Deploy` stage to use an approved network-connected Linux pool
   with Bash, PowerShell and Azure CLI. Verify DNS and access to both app URLs, staging SCM, Azure
@@ -94,14 +116,16 @@ release pipeline as a PR build policy.
 ## Safe acceptance test
 
 Use a non-production project/app with deployment disabled or isolated. Execute every positive and
-negative case in `AZURE_DEVOPS_BRANCH_SETUP.md`, plus: malformed manifest, changed ZIP after
-manifest, wrong repository/definition/run, unavailable version marker, asset failure, newer queued
-release after lock, production check failure with verified old content in staging, and production
-failure when no known-good rollback identity exists. Record actual IDs, logs, reviewers, and
-results. No such server-side configuration or acceptance test has been performed by this repository
-implementation alone.
+negative case in `AZURE_DEVOPS_BRANCH_SETUP.md`, plus missing or duplicate CI registration,
+malformed manifest, changed ZIP after manifest, wrong repository/definition/run, unavailable version
+marker, asset failure, newer queued release after lock, production check failure with verified old
+content in staging, and production failure when no known-good rollback identity exists. Record
+actual IDs, logs, reviewers, and results. No such server-side configuration or acceptance test has
+been performed by this repository implementation alone.
 
 Microsoft references for setup are
+[variable groups](https://learn.microsoft.com/en-us/azure/devops/pipelines/library/variable-groups?view=azure-devops),
+[the Build Definitions API](https://learn.microsoft.com/en-us/rest/api/azure/devops/build/definitions/list?view=azure-devops-rest-7.1),
 [environment and service-connection checks](https://learn.microsoft.com/en-us/azure/devops/pipelines/process/approvals?view=azure-devops),
 [App Service settings](https://learn.microsoft.com/en-us/azure/app-service/reference-app-settings),
 and the

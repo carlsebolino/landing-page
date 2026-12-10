@@ -19,7 +19,7 @@ In Azure DevOps, go to **Pipelines > Pipelines > New pipeline > Azure Repos Git*
 | Frontend Starter - CI | `azure-pipelines-ci.yml` | PR checks and post-merge dev builds |
 | Frontend Starter - Release | `azure-pipelines-release.yml` | Verified main promotions only; no rebuild |
 
-The main-promotion provenance gate may be implemented as a target-aware job in CI or a separate required validation pipeline; if separate, register its YAML and record its ID too. Keep deployment service connections restricted to the release definition. Do not select the release definition as a PR build policy.
+The main-promotion provenance gate in this starter is a target-aware job in CI. Register one CI pipeline using `azure-pipelines-ci.yml` in this project and repository so the release can resolve it automatically. Keep deployment service connections restricted to the release definition. Do not select the release definition as a PR build policy.
 
 Run CI successfully on `dev` before the first promotion. A PR validation run is not a release-eligible dev artifact. Use a safe initial run; do not click Run on an unconfigured release pipeline.
 
