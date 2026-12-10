@@ -110,6 +110,7 @@ describe('CI artifact selection', () => {
     ['wrong repository', { repository: { id: 'other' } }],
     ['wrong definition', { definition: { id: 44 } }],
     ['failed run', { result: 'failed' }],
+    ['deleted run', { deleted: true }],
     ['PR run', { reason: 'pullRequest' }],
     ['wrong branch', { sourceBranch: 'refs/heads/main' }],
   ])('blocks %s', (_label, override) => {
@@ -195,6 +196,7 @@ describe('allowed release requests', () => {
     { sourceRef: 'refs/heads/dev' },
     { reason: 'Manual' },
     { reason: 'Manual', requestedRunId: '0' },
+    { reason: 'Manual', requestedRunId: '2147483648' },
     { firstDeployment: true },
     { requestedRunId: '12' },
   ])('blocks an unsupported release request %o', (override) => {

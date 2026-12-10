@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import {
   createProjectApiUrl,
   getAzureJson,
-  getAzurePages,
+  getReleaseCiBuilds,
   resolveCiDefinitionId,
 } from './lib/azure-api.mjs';
 import { parseArguments, requireEnvironment, setAzureVariable } from './lib/cli.mjs';
@@ -65,17 +65,10 @@ const ciDefinitionId = await resolveCiDefinitionId(
   { collectionUri, projectId, repositoryId },
   token,
 );
-const buildsUrl = createProjectApiUrl(collectionUri, projectId, '_apis/build/builds', {
-  definitions: String(ciDefinitionId),
-  branchName: 'refs/heads/dev',
-  statusFilter: 'completed',
-  resultFilter: 'succeeded',
-  ...(requestedRunId === undefined ? {} : { buildIds: String(requestedRunId) }),
-  queryOrder: 'finishTimeDescending',
-  $top: '100',
-  'api-version': '7.1',
-});
-const builds = await getAzurePages(buildsUrl, token);
+const builds = await getReleaseCiBuilds(
+  { collectionUri, projectId, definitionId: ciDefinitionId, requestedRunId },
+  token,
+);
 const selectedBuild = selectEligibleCiRun(builds, {
   definitionId: ciDefinitionId,
   repositoryId,

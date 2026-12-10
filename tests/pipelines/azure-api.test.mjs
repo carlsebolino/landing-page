@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   getAzureJson,
   getAzurePages,
+  getReleaseCiBuilds,
   resolveCiDefinitionId,
 } from '../../pipelines/scripts/lib/azure-api.mjs';
 
@@ -49,6 +50,56 @@ describe('Azure DevOps metadata requests', () => {
       endpoint,
       expect.objectContaining({ method: 'POST', body: JSON.stringify(query), redirect: 'error' }),
     );
+  });
+});
+
+describe('release CI build lookup', () => {
+  const context = {
+    collectionUri: 'https://dev.azure.com/example/',
+    projectId: 'project',
+    definitionId: 42,
+  };
+
+  it('requests the specific build directly for a manual release', async () => {
+    const build = { id: 123, definition: { id: 42 } };
+    const request = vi.fn().mockResolvedValueOnce(Response.json(build));
+
+    await expect(
+      getReleaseCiBuilds({ ...context, requestedRunId: 123 }, 'test-token', request),
+    ).resolves.toEqual([build]);
+    expect(request).toHaveBeenCalledExactlyOnceWith(
+      'https://dev.azure.com/example/project/_apis/build/builds/123?api-version=7.1',
+      expect.objectContaining({ redirect: 'error' }),
+    );
+  });
+
+  it('stops when the requested run is missing or unreadable', async () => {
+    const request = vi.fn().mockResolvedValueOnce(new Response(null, { status: 404 }));
+
+    await expect(
+      getReleaseCiBuilds({ ...context, requestedRunId: 123 }, 'test-token', request),
+    ).rejects.toThrow(/Could not retrieve CI run 123/u);
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it('lists successful dev builds from the trusted definition for an automatic release', async () => {
+    const request = vi.fn().mockResolvedValueOnce(Response.json({ value: [{ id: 123 }] }));
+
+    await expect(getReleaseCiBuilds(context, 'test-token', request)).resolves.toEqual([
+      { id: 123 },
+    ]);
+    const [requestUrl] = request.mock.calls[0];
+    const url = new URL(requestUrl);
+    expect(url.pathname).toBe('/example/project/_apis/build/builds');
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      definitions: '42',
+      branchName: 'refs/heads/dev',
+      statusFilter: 'completed',
+      resultFilter: 'succeeded',
+      queryOrder: 'finishTimeDescending',
+      $top: '100',
+      'api-version': '7.1',
+    });
   });
 });
 

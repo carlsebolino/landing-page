@@ -1,4 +1,5 @@
 const SHA_PATTERN = /^(?:[a-f\d]{40}|[a-f\d]{64})$/u;
+const MAX_AZURE_BUILD_ID = 2_147_483_647;
 
 export function assertFullSha(value, label) {
   if (typeof value !== 'string' || !SHA_PATTERN.test(value)) {
@@ -81,6 +82,7 @@ export function selectEligibleCiRun(builds, expected) {
   const eligibleBuilds = builds.filter(
     (build) =>
       build?.definition?.id === expected.definitionId &&
+      build?.deleted !== true &&
       build?.repository?.id === expected.repositoryId &&
       build?.sourceBranch === 'refs/heads/dev' &&
       build?.sourceVersion === expected.sourceCommit &&
@@ -110,10 +112,13 @@ export function parseReleaseRequest({ sourceRef, reason, requestedRunId, firstDe
     throw new Error('Release requires a main branch CI run or an authorized manual main run.');
   }
   if (reason === 'Manual') {
-    if (!/^[1-9]\d*$/u.test(requestedRunId) || !Number.isSafeInteger(Number(requestedRunId))) {
-      throw new Error('A manual release requires an explicit positive CI run ID.');
+    const runId = Number(requestedRunId);
+    if (!/^[1-9]\d*$/u.test(requestedRunId) || runId > MAX_AZURE_BUILD_ID) {
+      throw new Error(
+        'A manual release requires an explicit positive CI run ID. Copy the buildId from the dev CI run URL.',
+      );
     }
-    return Number(requestedRunId);
+    return runId;
   }
   if (requestedRunId !== 'auto' || firstDeployment) {
     throw new Error('A pinned run or first deployment requires a manual release.');

@@ -92,3 +92,37 @@ export async function resolveCiDefinitionId(
   }
   return id;
 }
+
+export async function getReleaseCiBuilds(
+  { collectionUri, projectId, definitionId, requestedRunId },
+  token,
+  fetchImplementation = fetch,
+) {
+  if (requestedRunId !== undefined) {
+    const url = createProjectApiUrl(
+      collectionUri,
+      projectId,
+      `_apis/build/builds/${requestedRunId}`,
+      { 'api-version': '7.1' },
+    );
+    try {
+      return [await getAzureJson(url, token, undefined, fetchImplementation)];
+    } catch (cause) {
+      throw new Error(
+        `Could not retrieve CI run ${requestedRunId}. Check the buildId in the dev CI run URL and confirm the run is retained.`,
+        { cause },
+      );
+    }
+  }
+
+  const url = createProjectApiUrl(collectionUri, projectId, '_apis/build/builds', {
+    definitions: String(definitionId),
+    branchName: 'refs/heads/dev',
+    statusFilter: 'completed',
+    resultFilter: 'succeeded',
+    queryOrder: 'finishTimeDescending',
+    $top: '100',
+    'api-version': '7.1',
+  });
+  return getAzurePages(url, token, fetchImplementation);
+}

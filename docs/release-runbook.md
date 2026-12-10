@@ -45,6 +45,9 @@ production, or manually rerun against an arbitrary ref.
   verified dev `ciRunId` and set `firstDeployment` to true. Bootstrap accepts a 404 from
   production's version endpoint. A network error, redirect, login page, or invalid marker blocks
   deployment.
+- In the release pipeline's **Run pipeline** form, choose `main` and enter the numeric `buildId`
+  from the eligible dev CI run URL. The release fetches that build directly and checks its
+  definition, repository, commit, and result before downloading the ZIP.
 - For a failed or ambiguous run, inspect the release logs and both slots before retrying. Queue a
   manual run on current `main` with the original `ciRunId` from the selection evidence. An audited
   reselection requires an eligible CI run for the same promoted commit. In-place retries are blocked
