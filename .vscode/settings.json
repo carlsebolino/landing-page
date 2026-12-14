@@ -1,12 +1,28 @@
 {
-  "editor.codeActionsOnSave": {
-    "source.fixAll.eslint": "explicit",
-    "source.fixAll.stylelint": "explicit"
+  "python.defaultInterpreterPath": "${workspaceFolder}/.venv",
+  "ruff.importStrategy": "fromEnvironment",
+  "djlint.pythonPath": "${workspaceFolder}/.venv/Scripts/python.exe",
+  "djlint.useEditorIndentation": false,
+  "files.associations": {
+    "**/templates/**/*.html": "jinja-html",
+    "*.jinja": "jinja-html",
+    "*.jinja2": "jinja-html",
+    "*.j2": "jinja-html"
   },
-  "editor.defaultFormatter": "esbenp.prettier-vscode",
-  "editor.formatOnSave": true,
-  "eslint.useFlatConfig": true,
-  "files.eol": "\n",
-  "stylelint.validate": ["css"],
-  "typescript.tsdk": "node_modules/typescript/lib"
+  "[jinja-html]": {
+    "editor.defaultFormatter": "monosans.djlint",
+    "editor.formatOnSave": true,
+    "editor.tabSize": 2,
+    "editor.insertSpaces": true,
+    "djlint.enableLinting": true,
+    "djlint.profile": "jinja"
+  },
+  "[python]": {
+    "editor.defaultFormatter": "charliermarsh.ruff",
+    "editor.formatOnSave": true,
+    "editor.codeActionsOnSave": {
+      "source.fixAll.ruff": "explicit",
+      "source.organizeImports.ruff": "explicit"
+    }
+  }
 }
