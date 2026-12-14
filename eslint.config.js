@@ -7,6 +7,8 @@ export default tseslint.config(
     ignores: [
       'coverage/**',
       'dist/**',
+      'FrontEnd/_runtime/**',
+      '_runtime/**',
       'node_modules/**',
       'playwright-report/**',
       'test-results/**',

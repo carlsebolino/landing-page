@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Data strategy: progress</title>
+    <script src="./_runtime/react.js"></script>
+    <script src="./_runtime/react-dom.js"></script>
+    <script src="./_runtime/support.js"></script>
+    <style data-dc-design-system-vars>
+      @layer {
+        :root {
+          --dark-blue: #11497b;
+          --primary-blue: #126af3;
+          --light-blue: #47a6ff;
+          --navy: #092844;
+          --white: #ffffff;
+          --black: #000000;
+          --bg-ice-grey: #e9f1f7;
+          --bg-pale-green: #e7f1e7;
+          --bg-warm-beige: #f7eddb;
+          --bg-soft-peach: #f4e1d4;
+          --mist-blue: #bfd3e3;
+          --mist-green: #c8dbc8;
+          --sand-gold: #f5daa9;
+          --peach-tan: #edb99f;
+          --signal-red: #e33353;
+          --signal-orange: #f6aa33;
+          --signal-green: #4aa22c;
+          --surface: #ffffff;
+          --surface-subtle: #e9f1f7;
+          --ink: #11497b;
+          --accent: #126af3;
+          --brand-deep: #092844;
+          --space-1: 4px;
+          --space-2: 8px;
+          --space-4: 16px;
+          --space-6: 24px;
+          --space-8: 32px;
+          --space-12: 48px;
+          --radius-none: 0;
+          --radius-sm: 4px;
+          --radius-md: 8px;
+          --font-sans: 'Grundfos TheSans', Arial, sans-serif;
+          --font-display: 'Grundfos TheSans Extd', 'Grundfos TheSans', Arial, sans-serif;
+          --text-display: 900 56px/1.05 var(--font-display);
+          --text-heading-1: 700 40px/1.1 var(--font-display);
+          --text-heading-2: 700 28px/1.2 var(--font-display);
+          --text-heading-3: 700 20px/1.3 var(--font-sans);
+          --text-body-large: 400 18px/1.55 var(--font-sans);
+          --text-body: 400 16px/1.5 var(--font-sans);
+          --text-label: 700 14px/1.4 var(--font-sans);
+          --text-caption: 400 13px/1.4 var(--font-sans);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <x-dc>
+      <helmet>
+        <style>
+          @font-face {
+            font-family: 'Grundfos TheSans';
+            src: url(./assets/5dfac36e81cfed0aeea083ebc00c0333.woff2) format('woff2');
+            font-weight: 400;
+          }
+          @font-face {
+            font-family: 'Grundfos TheSans';
+            src: url(./assets/1197aa7386f769dd5d65cde60d2d165c.woff2) format('woff2');
+            font-weight: 700;
+          }
+          @font-face {
+            font-family: 'Grundfos TheSans Extd';
+            src: url(./assets/58483fa866a835a58217263d2c52f290.woff2) format('woff2');
+            font-weight: 700;
+          }
+          @font-face {
+            font-family: 'Grundfos TheSans Extd';
+            src: url(./assets/cf219d2999db756e1013be51cf666643.woff2) format('woff2');
+            font-weight: 900;
+          }
+          body {
+            margin: 0;
+            font-family: 'Grundfos TheSans', Arial, sans-serif;
+            color: #11497b;
+            background: #fff;
+          }
+          a {
+            color: #126af3;
+          }
+          a:hover {
+            color: #11497b;
+          }
+          .nav a {
+            color: #fff;
+            text-decoration: none;
+          }
+          .nav a:hover {
+            color: #47a6ff;
+          }
+          .ch {
+            all: unset;
+            cursor: pointer;
+            display: flex;
+            gap: 14px;
+            align-items: flex-start;
+            padding: 12px;
+            border-radius: 8px;
+            box-sizing: border-box;
+            width: 100%;
+          }
+          .ch:hover {
+            background: #e9f1f7;
+          }
+          .ch:focus-visible {
+            outline: 2px solid #126af3;
+          }
+        </style>
+      </helmet>
+      <div style="min-width: 0">
+        <header class="nav" style="background: #092844; color: #fff">
+          <div
+            style="
+              max-width: 1200px;
+              margin: 0 auto;
+              padding: 16px 32px;
+              display: flex;
+              flex-wrap: wrap;
+              align-items: center;
+              gap: 24px;
+            "
+          >
+            <a href="Main.dc.html" style="display: flex; align-items: center; gap: 12px">
+              <img
+                src="./assets/21fdcc40cb6fbae2e1373f9d412e1264.png"
+                alt="Grundfos"
+                style="height: 18px; width: auto"
+              />
+              <span
+                style="
+                  font-size: 14px;
+                  color: #bfd3e3;
+                  border-left: 1px solid #47a6ff;
+                  padding-left: 12px;
+                "
+                >Data strategy</span
+              >
+            </a>
+            <nav
+              style="
+                display: flex;
+                flex-wrap: wrap;
+                gap: 24px;
+                font-size: 14px;
+                font-weight: 700;
+                flex-grow: 1;
+                justify-content: center;
+              "
+            >
+              <a href="Main.dc.html">Home</a>
+              <a href="Story.dc.html">The story</a>
+              <a href="Voices.dc.html">Domain voices</a>
+              <a href="Progress.dc.html" style="color: #47a6ff">Progress</a>
+              <a href="Contribute.dc.html">Contribute</a>
+            </nav>
+            <div
+              style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #bfd3e3"
+            >
+              <span
+                style="
+                  width: 28px;
+                  height: 28px;
+                  border-radius: 50%;
+                  background: #11497b;
+                  display: grid;
+                  place-items: center;
+                  color: #fff;
+                  font-weight: 700;
+                  font-size: 12px;
+                "
+                >AB</span
+              >
+              Signed in with Entra ID
+            </div>
+          </div>
+        </header>
+
+        <div style="background: #e9f1f7">
+          <div
+            style="
+              max-width: 1200px;
+              margin: 0 auto;
+              padding: 44px 32px 32px;
+              display: flex;
+              flex-wrap: wrap;
+              gap: 24px;
+              justify-content: space-between;
+              align-items: end;
+            "
+          >
+            <div
+              style="
+                flex: 1 1 480px;
+                min-width: 0;
+                display: flex;
+                flex-direction: column;
+                gap: 10px;
+              "
+            >
+              <div
+                style="font-size: 13px; font-weight: 700; letter-spacing: 0.12em; color: #126af3"
+              >
+                PROGRESS
+              </div>
+              <h1
+                style="
+                  margin: 0;
+                  font-family: 'Grundfos TheSans Extd', Arial, sans-serif;
+                  font-weight: 900;
+                  font-size: 40px;
+                  line-height: 1.1;
+                "
+              >
+                Where the thread stands
+              </h1>
+              <p style="margin: 0; font-size: 17px; line-height: 1.55">
+                Updated every [two weeks] by the GT&amp;I data strategy team. Last update [date].
+              </p>
+            </div>
+            <div
+              role="tablist"
+              aria-label="View"
+              style="display: flex; background: #fff; border-radius: 4px; padding: 4px; gap: 4px"
+            >
+              <button
+                role="tab"
+                onClick="{{showWork}}"
+                style="all: unset; cursor: pointer; padding: 10px 16px; border-radius: 4px; font-size: 14px; font-weight: 700; background: {{tabA}}; color: {{tabAFg}}"
+              >
+                Workstreams
+              </button>
+              <button
+                role="tab"
+                onClick="{{showPov}}"
+                style="all: unset; cursor: pointer; padding: 10px 16px; border-radius: 4px; font-size: 14px; font-weight: 700; background: {{tabB}}; color: {{tabBFg}}"
+              >
+                PoV pipeline
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div
+          style="
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 32px 32px 64px;
+            display: flex;
+            flex-direction: column;
+            gap: 36px;
+          "
+        >
+          <div
+            style="
+              background: #092844;
+              color: #fff;
+              border-radius: 8px;
+              padding: 22px 24px;
+              display: flex;
+              flex-wrap: wrap;
+              gap: 20px;
+              align-items: center;
+            "
+          >
+            <div style="flex: 1 1 360px; min-width: 0">
+              <div style="font-size: 12px; font-weight: 700; color: #f5daa9; letter-spacing: 0.1em">
+                DECISIONS NEEDED FROM LEADERSHIP
+              </div>
+              <p style="margin: 6px 0 0; font-size: 16px; line-height: 1.5">
+                [1] Name a data owner in Customer · [2] Approve PoV "[name]" to move to a funded
+                project
+              </p>
+            </div>
+            <a href="Contribute.dc.html" style="color: #47a6ff; font-weight: 700; font-size: 14px"
+              >Discuss with the team →</a
+            >
+          </div>
+
+          <sc-if value="{{isWork}}" hint-placeholder-val="{{ true }}">
+            <div style="display: flex; flex-direction: column; gap: 32px">
+              <sc-for list="{{groups}}" as="g" hint-placeholder-count="3">
+                <div>
+                  <h2
+                    style="
+                      margin: 0 0 12px;
+                      font-family: 'Grundfos TheSans Extd', Arial, sans-serif;
+                      font-size: 24px;
+                    "
+                  >
+                    {{g.title}}
+                  </h2>
+                  <div style="overflow-x: auto; border: 1px solid #bfd3e3; border-radius: 8px">
+                    <div style="min-width: 720px; font-size: 14px">
+                      <div
+                        style="
+                          display: grid;
+                          grid-template-columns: 2.2fr 1.3fr 1.3fr 1.5fr 2.4fr;
+                          background: #e9f1f7;
+                          font-weight: 700;
+                        "
+                      >
+                        <div style="padding: 12px 16px">Item</div>
+                        <div style="padding: 12px 16px">Owner</div>
+                        <div style="padding: 12px 16px">Status</div>
+                        <div style="padding: 12px 16px">Progress</div>
+                        <div style="padding: 12px 16px">Next milestone</div>
+                      </div>
+                      <sc-for list="{{g.rows}}" as="r" hint-placeholder-count="3">
+                        <div
+                          style="
+                            display: grid;
+                            grid-template-columns: 2.2fr 1.3fr 1.3fr 1.5fr 2.4fr;
+                            border-top: 1px solid #e9f1f7;
+                            align-items: center;
+                          "
+                        >
+                          <div style="padding: 12px 16px; font-weight: 700">{{r.item}}</div>
+                          <div style="padding: 12px 16px">{{r.owner}}</div>
+                          <div
+                            style="padding: 12px 16px; display: flex; align-items: center; gap: 8px"
+                          >
+                            <span
+                              aria-hidden="true"
+                              style="width: 10px; height: 10px; border-radius: 50%; background: {{r.dot}}"
+                            ></span
+                            >{{r.status}}
+                          </div>
+                          <div style="padding: 12px 16px">
+                            <div style="height: 8px; background: #e9f1f7; border-radius: 4px">
+                              <div
+                                style="height: 8px; border-radius: 4px; background: #126af3; width: {{r.pct}}"
+                              ></div>
+                            </div>
+                          </div>
+                          <div style="padding: 12px 16px">{{r.next}}</div>
+                        </div>
+                      </sc-for>
+                    </div>
+                  </div>
+                </div>
+              </sc-for>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{isPov}}" hint-placeholder-val="{{ false }}">
+            <div style="display: flex; flex-direction: column; gap: 16px">
+              <p style="margin: 0; font-size: 16px; max-width: 760px">
+                Every capability passes the same gates in the PoV Factory before it earns
+                investment.
+              </p>
+              <div
+                style="
+                  display: grid;
+                  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+                  gap: 16px;
+                "
+              >
+                <sc-for list="{{stages}}" as="s" hint-placeholder-count="4">
+                  <div
+                    style="background: {{s.bg}}; border-radius: 8px; padding: 16px; display: flex; flex-direction: column; gap: 12px; min-height: 320px"
+                  >
+                    <div style="display: flex; justify-content: space-between; font-weight: 700">
+                      <span>{{s.name}}</span><span>[n]</span>
+                    </div>
+                    <div style="font-size: 13px">{{s.desc}}</div>
+                    <sc-for list="{{s.cards}}" as="c" hint-placeholder-count="2">
+                      <div
+                        style="
+                          background: #fff;
+                          border-radius: 8px;
+                          padding: 14px;
+                          display: flex;
+                          flex-direction: column;
+                          gap: 6px;
+                          font-size: 13px;
+                        "
+                      >
+                        <strong style="font-size: 15px">{{c.t}}</strong>
+                        <span>{{c.d}}</span>
+                      </div>
+                    </sc-for>
+                  </div>
+                </sc-for>
+              </div>
+            </div>
+          </sc-if>
+
+          <p style="margin: 0; font-size: 13px">
+            Source: progress.yml in the site's git repo. The team edits one file, and the page
+            rebuilds on merge.
+          </p>
+        </div>
+      </div>
+    </x-dc>
+    <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1500}}'>
+      class Component extends DCLogic {
+        constructor(p) { super(p); this.state = { v: 'work' }; }
+        renderVals() {
+          const ST = { on: ['#4aa22c', 'On track'], risk: ['#f6aa33', 'At risk'], todo: ['#bfd3e3', 'Not started'], done: ['#11497b', 'Done'] };
+          const row = (item, owner, s, pct, next) => ({ item, owner, dot: ST[s][0], status: ST[s][1], pct, next });
+          const work = this.state.v === 'work';
+          const pov = (t, d) => ({ t, d });
+          return {
+            isWork: work, isPov: !work,
+            showWork: () => this.setState({ v: 'work' }), showPov: () => this.setState({ v: 'pov' }),
+            tabA: work ? '#11497b' : 'transparent', tabAFg: work ? '#fff' : '#11497b',
+            tabB: work ? 'transparent' : '#11497b', tabBFg: work ? '#11497b' : '#fff',
+            groups: [
+              { title: 'Foundations', rows: [
+                row('Enterprise Data Model (Data Town Plan)', 'GT&I · GPLM', 'on', '40%', '[First domain zones agreed]'),
+                row('Governed semantic layer', 'GT&I', 'risk', '20%', '[Glossary owner per domain]'),
+                row('Common data platform', 'GT&I', 'on', '55%', '[PoV Factory environment live]') ] },
+              { title: 'Domains', rows: [
+                row('Finance', '[Data owner]', 'on', '30%', '[Cost model mapped]'),
+                row('Manufacturing', '[Data owner]', 'on', '50%', '[Production data published]'),
+                row('Customer', '[Data owner]', 'todo', '0%', '[Name data owner]'),
+                row('Lab / verification', '[Data owner]', 'risk', '15%', '[Test data mapped]') ] },
+              { title: 'The story', rows: [
+                row('Ch. 1 The vision', 'GT&I', 'done', '100%', 'Published'),
+                row('Ch. 2 PLM is not the digital thread', 'GT&I', 'done', '100%', 'Published'),
+                row('Ch. 3 Data Town Plan to PoV Factory', 'GT&I', 'on', '60%', '[Review draft]'),
+                row('Ch. 4 How to contribute', 'GT&I', 'on', '40%', '[Review draft]') ] }
+            ],
+            stages: [
+              { name: 'Ideas', bg: '#e9f1f7', desc: 'Submitted, waiting for triage.', cards: [pov('[Idea title]', '[Domain] · submitted [date]'), pov('[Idea title]', '[Domain] · submitted [date]')] },
+              { name: 'Exploring', bg: '#e7f1e7', desc: 'In the PoV Factory, testing feasibility.', cards: [pov('[PoV name]', '[Domain] · week [n] of [n]')] },
+              { name: 'Proving value', bg: '#f7eddb', desc: 'Measuring the outcome on real data.', cards: [pov('[PoV name]', '[Domain] · value hypothesis: [x]')] },
+              { name: 'Decision', bg: '#f4e1d4', desc: 'Scale into a project, or stop and learn.', cards: [pov('[PoV name]', 'Awaiting leadership decision')] }
+            ]
+          };
+        }
+      }
+    </script>
+  </body>
+</html>

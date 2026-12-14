@@ -1,0 +1,68 @@
+{
+  "artboards": [
+    {
+      "file": "Main.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 3000,
+      "title": "Home",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Story.dc.html",
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 1400,
+      "title": "The story (chapters)",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Voices.dc.html",
+      "x": 3040,
+      "y": 0,
+      "w": 1440,
+      "h": 1300,
+      "title": "Domain voices",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Progress.dc.html",
+      "x": 4560,
+      "y": 0,
+      "w": 1440,
+      "h": 1500,
+      "title": "Progress",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Contribute.dc.html",
+      "x": 6080,
+      "y": 0,
+      "w": 1440,
+      "h": 1250,
+      "title": "Contribute an idea",
+      "expand": "fill",
+      "is_interactive": true
+    }
+  ],
+  "annotations": [
+    {
+      "id": "t1",
+      "x": 0,
+      "y": -300,
+      "w": 240,
+      "maxW": 7520,
+      "text": "Data strategy site: clickable wireframe (Home → Story → Voices → Progress → Contribute)",
+      "kind": "title1"
+    }
+  ],
+  "launch": {
+    "view": "canvas"
+  }
+}

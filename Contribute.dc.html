@@ -1,0 +1,557 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Data strategy: contribute</title>
+    <script src="./_runtime/react.js"></script>
+    <script src="./_runtime/react-dom.js"></script>
+    <script src="./_runtime/support.js"></script>
+    <style data-dc-design-system-vars>
+      @layer {
+        :root {
+          --dark-blue: #11497b;
+          --primary-blue: #126af3;
+          --light-blue: #47a6ff;
+          --navy: #092844;
+          --white: #ffffff;
+          --black: #000000;
+          --bg-ice-grey: #e9f1f7;
+          --bg-pale-green: #e7f1e7;
+          --bg-warm-beige: #f7eddb;
+          --bg-soft-peach: #f4e1d4;
+          --mist-blue: #bfd3e3;
+          --mist-green: #c8dbc8;
+          --sand-gold: #f5daa9;
+          --peach-tan: #edb99f;
+          --signal-red: #e33353;
+          --signal-orange: #f6aa33;
+          --signal-green: #4aa22c;
+          --surface: #ffffff;
+          --surface-subtle: #e9f1f7;
+          --ink: #11497b;
+          --accent: #126af3;
+          --brand-deep: #092844;
+          --space-1: 4px;
+          --space-2: 8px;
+          --space-4: 16px;
+          --space-6: 24px;
+          --space-8: 32px;
+          --space-12: 48px;
+          --radius-none: 0;
+          --radius-sm: 4px;
+          --radius-md: 8px;
+          --font-sans: 'Grundfos TheSans', Arial, sans-serif;
+          --font-display: 'Grundfos TheSans Extd', 'Grundfos TheSans', Arial, sans-serif;
+          --text-display: 900 56px/1.05 var(--font-display);
+          --text-heading-1: 700 40px/1.1 var(--font-display);
+          --text-heading-2: 700 28px/1.2 var(--font-display);
+          --text-heading-3: 700 20px/1.3 var(--font-sans);
+          --text-body-large: 400 18px/1.55 var(--font-sans);
+          --text-body: 400 16px/1.5 var(--font-sans);
+          --text-label: 700 14px/1.4 var(--font-sans);
+          --text-caption: 400 13px/1.4 var(--font-sans);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <x-dc>
+      <helmet>
+        <style>
+          @font-face {
+            font-family: 'Grundfos TheSans';
+            src: url(./assets/5dfac36e81cfed0aeea083ebc00c0333.woff2) format('woff2');
+            font-weight: 400;
+          }
+          @font-face {
+            font-family: 'Grundfos TheSans';
+            src: url(./assets/1197aa7386f769dd5d65cde60d2d165c.woff2) format('woff2');
+            font-weight: 700;
+          }
+          @font-face {
+            font-family: 'Grundfos TheSans Extd';
+            src: url(./assets/58483fa866a835a58217263d2c52f290.woff2) format('woff2');
+            font-weight: 700;
+          }
+          @font-face {
+            font-family: 'Grundfos TheSans Extd';
+            src: url(./assets/cf219d2999db756e1013be51cf666643.woff2) format('woff2');
+            font-weight: 900;
+          }
+          body {
+            margin: 0;
+            font-family: 'Grundfos TheSans', Arial, sans-serif;
+            color: #11497b;
+            background: #fff;
+          }
+          a {
+            color: #126af3;
+          }
+          a:hover {
+            color: #11497b;
+          }
+          .nav a {
+            color: #fff;
+            text-decoration: none;
+          }
+          .nav a:hover {
+            color: #47a6ff;
+          }
+          .ch {
+            all: unset;
+            cursor: pointer;
+            display: flex;
+            gap: 14px;
+            align-items: flex-start;
+            padding: 12px;
+            border-radius: 8px;
+            box-sizing: border-box;
+            width: 100%;
+          }
+          .ch:hover {
+            background: #e9f1f7;
+          }
+          .ch:focus-visible {
+            outline: 2px solid #126af3;
+          }
+        </style>
+      </helmet>
+      <div style="min-width: 0">
+        <header class="nav" style="background: #092844; color: #fff">
+          <div
+            style="
+              max-width: 1200px;
+              margin: 0 auto;
+              padding: 16px 32px;
+              display: flex;
+              flex-wrap: wrap;
+              align-items: center;
+              gap: 24px;
+            "
+          >
+            <a href="Main.dc.html" style="display: flex; align-items: center; gap: 12px">
+              <img
+                src="./assets/21fdcc40cb6fbae2e1373f9d412e1264.png"
+                alt="Grundfos"
+                style="height: 18px; width: auto"
+              />
+              <span
+                style="
+                  font-size: 14px;
+                  color: #bfd3e3;
+                  border-left: 1px solid #47a6ff;
+                  padding-left: 12px;
+                "
+                >Data strategy</span
+              >
+            </a>
+            <nav
+              style="
+                display: flex;
+                flex-wrap: wrap;
+                gap: 24px;
+                font-size: 14px;
+                font-weight: 700;
+                flex-grow: 1;
+                justify-content: center;
+              "
+            >
+              <a href="Main.dc.html">Home</a>
+              <a href="Story.dc.html">The story</a>
+              <a href="Voices.dc.html">Domain voices</a>
+              <a href="Progress.dc.html">Progress</a>
+              <a href="Contribute.dc.html" style="color: #47a6ff">Contribute</a>
+            </nav>
+            <div
+              style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #bfd3e3"
+            >
+              <span
+                style="
+                  width: 28px;
+                  height: 28px;
+                  border-radius: 50%;
+                  background: #11497b;
+                  display: grid;
+                  place-items: center;
+                  color: #fff;
+                  font-weight: 700;
+                  font-size: 12px;
+                "
+                >AB</span
+              >
+              Signed in with Entra ID
+            </div>
+          </div>
+        </header>
+
+        <div style="background: #e7f1e7">
+          <div
+            style="
+              max-width: 1200px;
+              margin: 0 auto;
+              padding: 44px 32px 32px;
+              display: flex;
+              flex-direction: column;
+              gap: 10px;
+            "
+          >
+            <div style="font-size: 13px; font-weight: 700; letter-spacing: 0.12em; color: #126af3">
+              CONTRIBUTE
+            </div>
+            <h1
+              style="
+                margin: 0;
+                font-family: 'Grundfos TheSans Extd', Arial, sans-serif;
+                font-weight: 900;
+                font-size: 40px;
+                line-height: 1.1;
+              "
+            >
+              Bring a question to the thread
+            </h1>
+            <p style="margin: 0; font-size: 17px; line-height: 1.55; max-width: 760px">
+              Ideas, use cases and PoV proposals from anyone at Grundfos. The GT&amp;I data strategy
+              team reviews them and shows you where each one went.
+            </p>
+          </div>
+        </div>
+
+        <div
+          style="
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 36px 32px 64px;
+            display: flex;
+            flex-direction: column;
+            gap: 40px;
+          "
+        >
+          <div style="display: flex; flex-wrap: wrap; gap: 40px">
+            <div style="flex: 999 1 520px; min-width: 0">
+              <sc-if value="{{editing}}" hint-placeholder-val="{{ true }}">
+                <form
+                  onSubmit="{{submit}}"
+                  style="display: flex; flex-direction: column; gap: 20px"
+                >
+                  <fieldset
+                    style="
+                      border: 0;
+                      padding: 0;
+                      margin: 0;
+                      display: flex;
+                      flex-direction: column;
+                      gap: 10px;
+                    "
+                  >
+                    <legend style="font-size: 14px; font-weight: 700; margin-bottom: 10px">
+                      What are you sharing?
+                    </legend>
+                    <div style="display: flex; flex-wrap: wrap; gap: 10px">
+                      <sc-for list="{{kinds}}" as="k" hint-placeholder-count="3">
+                        <button
+                          type="button"
+                          onClick="{{k.pick}}"
+                          style="all: unset; cursor: pointer; padding: 12px 16px; border-radius: 4px; font-size: 14px; font-weight: 700; border: 1px solid #126af3; background: {{k.bg}}; color: {{k.fg}}"
+                        >
+                          {{k.label}}
+                        </button>
+                      </sc-for>
+                    </div>
+                  </fieldset>
+                  <label
+                    style="
+                      display: flex;
+                      flex-direction: column;
+                      gap: 6px;
+                      font-size: 14px;
+                      font-weight: 700;
+                    "
+                    >Title
+                    <input
+                      type="text"
+                      placeholder="e.g. Link field failures back to production batches"
+                      style="
+                        font: inherit;
+                        font-weight: 400;
+                        padding: 12px;
+                        border: 1px solid #bfd3e3;
+                        border-radius: 4px;
+                        color: #11497b;
+                      "
+                    />
+                  </label>
+                  <label
+                    style="
+                      display: flex;
+                      flex-direction: column;
+                      gap: 6px;
+                      font-size: 14px;
+                      font-weight: 700;
+                    "
+                    >Your domain
+                    <select
+                      style="
+                        font: inherit;
+                        font-weight: 400;
+                        padding: 12px;
+                        border: 1px solid #bfd3e3;
+                        border-radius: 4px;
+                        color: #11497b;
+                        background: #fff;
+                      "
+                    >
+                      <option>Finance</option>
+                      <option>Manufacturing</option>
+                      <option>Customer</option>
+                      <option>Lab / verification</option>
+                      <option>Other</option>
+                    </select>
+                  </label>
+                  <label
+                    style="
+                      display: flex;
+                      flex-direction: column;
+                      gap: 6px;
+                      font-size: 14px;
+                      font-weight: 700;
+                    "
+                    >Which question would this answer?
+                    <textarea
+                      rows="3"
+                      placeholder="The question you can't answer today"
+                      style="
+                        font: inherit;
+                        font-weight: 400;
+                        padding: 12px;
+                        border: 1px solid #bfd3e3;
+                        border-radius: 4px;
+                        color: #11497b;
+                        resize: vertical;
+                      "
+                    ></textarea>
+                  </label>
+                  <label
+                    style="
+                      display: flex;
+                      flex-direction: column;
+                      gap: 6px;
+                      font-size: 14px;
+                      font-weight: 700;
+                    "
+                    >What would change if you could answer it?
+                    <textarea
+                      rows="3"
+                      placeholder="A decision, a saving, a risk avoided"
+                      style="
+                        font: inherit;
+                        font-weight: 400;
+                        padding: 12px;
+                        border: 1px solid #bfd3e3;
+                        border-radius: 4px;
+                        color: #11497b;
+                        resize: vertical;
+                      "
+                    ></textarea>
+                  </label>
+                  <div
+                    style="
+                      display: flex;
+                      flex-wrap: wrap;
+                      gap: 16px;
+                      align-items: center;
+                      justify-content: space-between;
+                    "
+                  >
+                    <span style="font-size: 13px"
+                      >Sent as [your name], from your Entra ID sign-in</span
+                    >
+                    <button
+                      type="submit"
+                      style="
+                        font: inherit;
+                        font-weight: 700;
+                        font-size: 15px;
+                        background: #126af3;
+                        color: #fff;
+                        border: 0;
+                        border-radius: 4px;
+                        padding: 14px 24px;
+                        cursor: pointer;
+                      "
+                    >
+                      Send to the team
+                    </button>
+                  </div>
+                </form>
+              </sc-if>
+              <sc-if value="{{sent}}" hint-placeholder-val="{{ false }}">
+                <div
+                  style="
+                    background: #e9f1f7;
+                    border-radius: 8px;
+                    padding: 32px;
+                    display: flex;
+                    flex-direction: column;
+                    gap: 12px;
+                  "
+                >
+                  <div style="display: flex; gap: 10px; align-items: center; font-weight: 700">
+                    <span
+                      aria-hidden="true"
+                      style="width: 12px; height: 12px; border-radius: 50%; background: #4aa22c"
+                    ></span
+                    >Received
+                  </div>
+                  <h2
+                    style="
+                      margin: 0;
+                      font-family: 'Grundfos TheSans Extd', Arial, sans-serif;
+                      font-size: 26px;
+                    "
+                  >
+                    Thanks. Your {{kindLabel}} is with the team.
+                  </h2>
+                  <p style="margin: 0; font-size: 15px; line-height: 1.5">
+                    Reference #[1042]. We review new submissions every [Thursday]. You'll get an
+                    email when it moves, and you can follow it on the Progress page.
+                  </p>
+                  <div style="display: flex; gap: 16px; flex-wrap: wrap; margin-top: 8px">
+                    <a href="Progress.dc.html" style="font-weight: 700">Follow it on Progress →</a>
+                    <button
+                      onClick="{{reset}}"
+                      style="all: unset; cursor: pointer; font-weight: 700; color: #126af3"
+                    >
+                      Send another
+                    </button>
+                  </div>
+                </div>
+              </sc-if>
+            </div>
+
+            <aside
+              style="
+                flex: 1 1 300px;
+                min-width: 0;
+                display: flex;
+                flex-direction: column;
+                gap: 16px;
+              "
+            >
+              <h2 style="margin: 0; font-size: 20px">What happens next</h2>
+              <sc-for list="{{steps}}" as="s" hint-placeholder-count="4">
+                <div style="display: flex; gap: 14px">
+                  <span
+                    style="
+                      flex: none;
+                      width: 32px;
+                      height: 32px;
+                      border-radius: 50%;
+                      background: #11497b;
+                      color: #fff;
+                      display: grid;
+                      place-items: center;
+                      font-weight: 700;
+                      font-size: 13px;
+                    "
+                    >{{s.n}}</span
+                  >
+                  <div style="display: flex; flex-direction: column; gap: 4px">
+                    <strong style="font-size: 15px">{{s.h}}</strong
+                    ><span style="font-size: 14px; line-height: 1.5">{{s.p}}</span>
+                  </div>
+                </div>
+              </sc-for>
+              <div
+                style="
+                  background: #f7eddb;
+                  border-radius: 8px;
+                  padding: 16px;
+                  font-size: 14px;
+                  line-height: 1.5;
+                "
+              >
+                <strong>Coming later:</strong> a page of your own for your domain, edited by your
+                team and reviewed by ours.
+              </div>
+            </aside>
+          </div>
+
+          <div>
+            <h2
+              style="
+                margin: 0 0 16px;
+                font-family: 'Grundfos TheSans Extd', Arial, sans-serif;
+                font-size: 24px;
+              "
+            >
+              Recently submitted
+            </h2>
+            <div
+              style="
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+                gap: 16px;
+              "
+            >
+              <sc-for list="{{recent}}" as="r" hint-placeholder-count="3">
+                <div
+                  style="
+                    border: 1px solid #bfd3e3;
+                    border-radius: 8px;
+                    padding: 18px;
+                    display: flex;
+                    flex-direction: column;
+                    gap: 8px;
+                  "
+                >
+                  <div
+                    style="
+                      display: flex;
+                      justify-content: space-between;
+                      font-size: 12px;
+                      font-weight: 700;
+                    "
+                  >
+                    <span style="color: #126af3">{{r.kind}}</span
+                    ><span style="background: {{r.bg}}; padding: 2px 8px; border-radius: 4px"
+                      >{{r.state}}</span
+                    >
+                  </div>
+                  <strong style="font-size: 16px">[Submission title]</strong>
+                  <span style="font-size: 13px">{{r.meta}}</span>
+                </div>
+              </sc-for>
+            </div>
+          </div>
+        </div>
+      </div>
+    </x-dc>
+    <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1250}}'>
+      class Component extends DCLogic {
+        constructor(p) { super(p); this.state = { kind: 0, sent: false }; }
+        renderVals() {
+          const labels = ['Idea or use case', 'PoV proposal', 'Suggestion for this site'];
+          const k = this.state.kind;
+          return {
+            editing: !this.state.sent, sent: this.state.sent,
+            kindLabel: labels[k].toLowerCase(),
+            kinds: labels.map((label, i) => ({ label, pick: () => this.setState({ kind: i }), bg: i === k ? '#126af3' : '#fff', fg: i === k ? '#fff' : '#126af3' })),
+            submit: (e) => { if (e && e.preventDefault) e.preventDefault(); this.setState({ sent: true }); },
+            reset: () => this.setState({ sent: false }),
+            steps: [
+              { n: '1', h: 'Received', p: 'Logged as a work item in the team backlog. You get a reference.' },
+              { n: '2', h: 'Triage', p: 'The GT&I team reviews it every [week] against the Data Town Plan.' },
+              { n: '3', h: 'Routed', p: 'Into the backlog, the PoV Factory, or a story chapter. Or closed, with a reason.' },
+              { n: '4', h: 'Visible', p: 'Its status shows on Progress, so everyone can see what happened.' }
+            ],
+            recent: [
+              { kind: 'PoV PROPOSAL', state: 'Exploring', bg: '#e7f1e7', meta: 'Manufacturing · [date]' },
+              { kind: 'IDEA', state: 'In triage', bg: '#e9f1f7', meta: 'Finance · [date]' },
+              { kind: 'SITE SUGGESTION', state: 'Done', bg: '#f7eddb', meta: 'Customer · [date]' }
+            ]
+          };
+        }
+      }
+    </script>
+  </body>
+</html>

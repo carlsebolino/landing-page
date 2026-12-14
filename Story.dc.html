@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Data strategy: the story</title>
+    <script src="./_runtime/react.js"></script>
+    <script src="./_runtime/react-dom.js"></script>
+    <script src="./_runtime/support.js"></script>
+    <style data-dc-design-system-vars>
+      @layer {
+        :root {
+          --dark-blue: #11497b;
+          --primary-blue: #126af3;
+          --light-blue: #47a6ff;
+          --navy: #092844;
+          --white: #ffffff;
+          --black: #000000;
+          --bg-ice-grey: #e9f1f7;
+          --bg-pale-green: #e7f1e7;
+          --bg-warm-beige: #f7eddb;
+          --bg-soft-peach: #f4e1d4;
+          --mist-blue: #bfd3e3;
+          --mist-green: #c8dbc8;
+          --sand-gold: #f5daa9;
+          --peach-tan: #edb99f;
+          --signal-red: #e33353;
+          --signal-orange: #f6aa33;
+          --signal-green: #4aa22c;
+          --surface: #ffffff;
+          --surface-subtle: #e9f1f7;
+          --ink: #11497b;
+          --accent: #126af3;
+          --brand-deep: #092844;
+          --space-1: 4px;
+          --space-2: 8px;
+          --space-4: 16px;
+          --space-6: 24px;
+          --space-8: 32px;
+          --space-12: 48px;
+          --radius-none: 0;
+          --radius-sm: 4px;
+          --radius-md: 8px;
+          --font-sans: 'Grundfos TheSans', Arial, sans-serif;
+          --font-display: 'Grundfos TheSans Extd', 'Grundfos TheSans', Arial, sans-serif;
+          --text-display: 900 56px/1.05 var(--font-display);
+          --text-heading-1: 700 40px/1.1 var(--font-display);
+          --text-heading-2: 700 28px/1.2 var(--font-display);
+          --text-heading-3: 700 20px/1.3 var(--font-sans);
+          --text-body-large: 400 18px/1.55 var(--font-sans);
+          --text-body: 400 16px/1.5 var(--font-sans);
+          --text-label: 700 14px/1.4 var(--font-sans);
+          --text-caption: 400 13px/1.4 var(--font-sans);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <x-dc>
+      <helmet>
+        <style>
+          @font-face {
+            font-family: 'Grundfos TheSans';
+            src: url(./assets/5dfac36e81cfed0aeea083ebc00c0333.woff2) format('woff2');
+            font-weight: 400;
+          }
+          @font-face {
+            font-family: 'Grundfos TheSans';
+            src: url(./assets/1197aa7386f769dd5d65cde60d2d165c.woff2) format('woff2');
+            font-weight: 700;
+          }
+          @font-face {
+            font-family: 'Grundfos TheSans Extd';
+            src: url(./assets/58483fa866a835a58217263d2c52f290.woff2) format('woff2');
+            font-weight: 700;
+          }
+          @font-face {
+            font-family: 'Grundfos TheSans Extd';
+            src: url(./assets/cf219d2999db756e1013be51cf666643.woff2) format('woff2');
+            font-weight: 900;
+          }
+          body {
+            margin: 0;
+            font-family: 'Grundfos TheSans', Arial, sans-serif;
+            color: #11497b;
+            background: #fff;
+          }
+          a {
+            color: #126af3;
+          }
+          a:hover {
+            color: #11497b;
+          }
+          .nav a {
+            color: #fff;
+            text-decoration: none;
+          }
+          .nav a:hover {
+            color: #47a6ff;
+          }
+          .ch {
+            all: unset;
+            cursor: pointer;
+            display: flex;
+            gap: 14px;
+            align-items: flex-start;
+            padding: 12px;
+            border-radius: 8px;
+            box-sizing: border-box;
+            width: 100%;
+          }
+          .ch:hover {
+            background: #e9f1f7;
+          }
+          .ch:focus-visible {
+            outline: 2px solid #126af3;
+          }
+        </style>
+      </helmet>
+      <div style="min-width: 0">
+        <header class="nav" style="background: #092844; color: #fff">
+          <div
+            style="
+              max-width: 1200px;
+              margin: 0 auto;
+              padding: 16px 32px;
+              display: flex;
+              flex-wrap: wrap;
+              align-items: center;
+              gap: 24px;
+            "
+          >
+            <a href="Main.dc.html" style="display: flex; align-items: center; gap: 12px">
+              <img
+                src="./assets/21fdcc40cb6fbae2e1373f9d412e1264.png"
+                alt="Grundfos"
+                style="height: 18px; width: auto"
+              />
+              <span
+                style="
+                  font-size: 14px;
+                  color: #bfd3e3;
+                  border-left: 1px solid #47a6ff;
+                  padding-left: 12px;
+                "
+                >Data strategy</span
+              >
+            </a>
+            <nav
+              style="
+                display: flex;
+                flex-wrap: wrap;
+                gap: 24px;
+                font-size: 14px;
+                font-weight: 700;
+                flex-grow: 1;
+                justify-content: center;
+              "
+            >
+              <a href="Main.dc.html">Home</a>
+              <a href="Story.dc.html" style="color: #47a6ff">The story</a>
+              <a href="Voices.dc.html">Domain voices</a>
+              <a href="Progress.dc.html">Progress</a>
+              <a href="Contribute.dc.html">Contribute</a>
+            </nav>
+            <div
+              style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #bfd3e3"
+            >
+              <span
+                style="
+                  width: 28px;
+                  height: 28px;
+                  border-radius: 50%;
+                  background: #11497b;
+                  display: grid;
+                  place-items: center;
+                  color: #fff;
+                  font-weight: 700;
+                  font-size: 12px;
+                "
+                >AB</span
+              >
+              Signed in with Entra ID
+            </div>
+          </div>
+        </header>
+
+        <div
+          style="
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 40px 32px 64px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 40px;
+          "
+        >
+          <!-- CHAPTER RAIL: the thread -->
+          <aside style="flex: 1 1 260px; max-width: 320px; min-width: 0">
+            <div
+              style="
+                font-size: 13px;
+                font-weight: 700;
+                letter-spacing: 0.12em;
+                color: #126af3;
+                margin-bottom: 12px;
+              "
+            >
+              THE STORY
+            </div>
+            <div style="position: relative; display: flex; flex-direction: column; gap: 4px">
+              <div
+                aria-hidden="true"
+                style="
+                  position: absolute;
+                  left: 27px;
+                  top: 28px;
+                  bottom: 28px;
+                  width: 2px;
+                  background: #bfd3e3;
+                "
+              ></div>
+              <sc-for list="{{chapters}}" as="c" hint-placeholder-count="4">
+                <button
+                  class="ch"
+                  onClick="{{c.pick}}"
+                  style="position: relative; background: {{c.rowBg}}"
+                >
+                  <span
+                    style="flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700; background: {{c.dotBg}}; color: {{c.dotFg}}; border: 2px solid {{c.dotBorder}}"
+                    >{{c.n}}</span
+                  >
+                  <span style="display: flex; flex-direction: column; gap: 4px">
+                    <span style="font-size: 12px; font-weight: 700; color: #126af3"
+                      >{{c.kicker}}</span
+                    >
+                    <span
+                      style="font-size: 16px; font-weight: 700; line-height: 1.3; color: #11497b"
+                      >{{c.title}}</span
+                    >
+                    <span style="font-size: 13px; color: #11497b">{{c.meta}}</span>
+                  </span>
+                </button>
+              </sc-for>
+            </div>
+            <div
+              style="
+                margin-top: 24px;
+                background: #f7eddb;
+                border-radius: 8px;
+                padding: 16px;
+                font-size: 14px;
+                line-height: 1.5;
+              "
+            >
+              <strong>Built in the open.</strong> Draft chapters are marked. Tell us what's missing
+              on <a href="Contribute.dc.html">Contribute</a>.
+            </div>
+          </aside>
+
+          <!-- CHAPTER CONTENT -->
+          <main
+            style="
+              flex: 999 1 560px;
+              min-width: 0;
+              display: flex;
+              flex-direction: column;
+              gap: 28px;
+            "
+          >
+            <div style="display: flex; flex-direction: column; gap: 8px">
+              <div
+                style="
+                  display: flex;
+                  gap: 12px;
+                  align-items: center;
+                  font-size: 13px;
+                  font-weight: 700;
+                "
+              >
+                <span style="color: #126af3">CHAPTER {{cur.n}} · {{cur.kicker}}</span>
+                <span style="background: {{cur.tagBg}}; padding: 2px 8px; border-radius: 4px"
+                  >{{cur.status}}</span
+                >
+              </div>
+              <h1
+                style="
+                  margin: 0;
+                  font-family: 'Grundfos TheSans Extd', Arial, sans-serif;
+                  font-weight: 900;
+                  font-size: 40px;
+                  line-height: 1.1;
+                "
+              >
+                {{cur.title}}
+              </h1>
+              <p style="margin: 0; font-size: 18px; line-height: 1.55; max-width: 760px">
+                {{cur.lead}}
+              </p>
+            </div>
+
+            <sc-if value="{{isVision}}" hint-placeholder-val="{{ true }}">
+              <video
+                controls=""
+                preload="none"
+                poster="./assets/a33530ea165c1c00fb0c5717b8c69318.jpg"
+                src="./assets/f007c1f4446717e2f16b8ea8d0a77ad7.mp4"
+                style="width: 100%; aspect-ratio: 16 / 9; display: block; background: #092844"
+              ></video>
+            </sc-if>
+            <sc-if value="{{notVision}}" hint-placeholder-val="{{ false }}">
+              <div
+                style="
+                  width: 100%;
+                  aspect-ratio: 16 / 9;
+                  background: #092844;
+                  color: #fff;
+                  display: flex;
+                  flex-direction: column;
+                  align-items: center;
+                  justify-content: center;
+                  gap: 14px;
+                "
+              >
+                <span
+                  style="
+                    width: 72px;
+                    height: 72px;
+                    border-radius: 50%;
+                    border: 2px solid #47a6ff;
+                    display: grid;
+                    place-items: center;
+                  "
+                >
+                  <svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M8 5v14l11-7z" fill="#47a6ff"></path>
+                  </svg>
+                </span>
+                <span style="font-size: 16px; font-weight: 700">{{cur.videoLabel}}</span>
+                <span style="font-size: 13px; color: #bfd3e3"
+                  >Video slot · Azure Blob or Stream (on SharePoint) embed</span
+                >
+              </div>
+            </sc-if>
+
+            <div
+              style="
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+                gap: 20px;
+              "
+            >
+              <sc-for list="{{cur.ideas}}" as="i" hint-placeholder-count="3">
+                <div
+                  style="
+                    background: #e9f1f7;
+                    border-radius: 8px;
+                    padding: 20px;
+                    display: flex;
+                    flex-direction: column;
+                    gap: 8px;
+                  "
+                >
+                  <h3 style="margin: 0; font-size: 17px">{{i.h}}</h3>
+                  <p style="margin: 0; font-size: 14px; line-height: 1.5">{{i.p}}</p>
+                </div>
+              </sc-for>
+            </div>
+
+            <div style="display: flex; flex-wrap: wrap; gap: 24px">
+              <div
+                style="
+                  flex: 1 1 320px;
+                  min-width: 0;
+                  border: 1px solid #bfd3e3;
+                  border-radius: 8px;
+                  padding: 20px;
+                  display: flex;
+                  flex-direction: column;
+                  gap: 8px;
+                "
+              >
+                <div style="font-size: 13px; font-weight: 700; color: #126af3">
+                  WHAT IT MEANS FOR YOUR FUNCTION
+                </div>
+                <p style="margin: 0; font-size: 15px; line-height: 1.5">{{cur.forYou}}</p>
+              </div>
+              <a
+                href="Voices.dc.html"
+                style="
+                  flex: 1 1 260px;
+                  min-width: 0;
+                  background: #092844;
+                  color: #fff;
+                  border-radius: 8px;
+                  padding: 20px;
+                  text-decoration: none;
+                  display: flex;
+                  flex-direction: column;
+                  gap: 8px;
+                "
+              >
+                <div style="font-size: 13px; font-weight: 700; color: #f5daa9">RELATED VOICE</div>
+                <p style="margin: 0; font-size: 15px; line-height: 1.5">{{cur.voice}}</p>
+                <span style="font-size: 14px; font-weight: 700; color: #47a6ff"
+                  >Watch the interview →</span
+                >
+              </a>
+            </div>
+
+            <div
+              style="
+                display: flex;
+                justify-content: space-between;
+                gap: 16px;
+                border-top: 1px solid #bfd3e3;
+                padding-top: 20px;
+              "
+            >
+              <button
+                onClick="{{prev}}"
+                style="
+                  all: unset;
+                  cursor: pointer;
+                  font-weight: 700;
+                  font-size: 15px;
+                  color: #126af3;
+                  padding: 10px 0;
+                "
+              >
+                ← Previous chapter
+              </button>
+              <button
+                onClick="{{next}}"
+                style="
+                  all: unset;
+                  cursor: pointer;
+                  font-weight: 700;
+                  font-size: 15px;
+                  color: #126af3;
+                  padding: 10px 0;
+                "
+              >
+                Next chapter →
+              </button>
+            </div>
+          </main>
+        </div>
+      </div>
+    </x-dc>
+    <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1400}}'>
+      class Component extends DCLogic {
+        constructor(p) { super(p); this.state = { ch: 0 }; }
+        renderVals() {
+          const data = [
+            { n: '1', kicker: 'WHY · THE VISION', title: 'One pump, one digital thread', meta: '3:23 · live', live: true,
+              lead: 'Follow one pump from specification to recovery. At every stage it gathers knowledge, and at the end, domain agents answer questions that cross every function.',
+              videoLabel: '', ideas: [
+                { h: 'Nine lifecycle stages', p: 'As specified, designed, sourced, verified, produced, sold, operated, serviced and recovered.' },
+                { h: 'Knowledge grows', p: 'Each stage adds to one connected graph instead of a new silo.' },
+                { h: 'Agents answer', p: 'Quality, Engineering, Manufacturing, Sustainability, Finance and Commercial ask across the thread.' } ],
+              forYou: 'Your function stops reconciling spreadsheets and starts asking the product directly.',
+              voice: 'Finance: "[The question we can’t answer today]"' },
+            { n: '2', kicker: 'WHY · THE GAP', title: 'PLM is not the digital thread', meta: '[length] · live', live: true,
+              lead: 'A PLM platform manages how a product is defined. The digital thread connects everything that happens to it after that. Getting there takes three foundations.',
+              videoLabel: 'PLM ≠ digital thread (existing video)', ideas: [
+                { h: 'Enterprise Data Model', p: 'One shared map of what our data means and how it connects.' },
+                { h: 'Governed semantic layer', p: 'Common definitions, so "cost" or "product" mean the same in every function.' },
+                { h: 'Common data platform', p: 'One place where domain data is published, joined and reused.' } ],
+              forYou: 'Your PLM investment is the start, not the finish. The foundations make it pay off across functions.',
+              voice: 'Manufacturing: "[The question we can’t answer today]"' },
+            { n: '3', kicker: 'HOW · PROVE IT', title: 'From Data Town Plan to PoV Factory', meta: '[length] · in draft', live: false,
+              lead: 'GPLM funded and drove the Data Town Plan work that became our Enterprise Data Model: it shows what should be built where. The PoV Factory is where we test a capability cheaply before anyone commits a budget.',
+              videoLabel: 'Data Town Plan → PoV Factory (draft)', ideas: [
+                { h: 'Plan the town', p: 'The EDM zones the data: what lives where, who owns it, how it connects.' },
+                { h: 'Explore safely', p: 'The PoV Factory is a sandbox to try functionality on real data, fast.' },
+                { h: 'Prove, then invest', p: 'Only capabilities that show value move on to a funded project.' } ],
+              forYou: 'Bring a question. If it proves out in the factory, it earns a business case with evidence behind it.',
+              voice: 'Customer: "[What we’d test first]"' },
+            { n: '4', kicker: 'JOIN · CONTRIBUTE', title: 'How to add to the thread', meta: '[length] · in draft', live: false,
+              lead: 'What a domain does to connect its data to the thread, and what it gets back.',
+              videoLabel: 'Contributing to the digital thread (draft)', ideas: [
+                { h: 'Map', p: 'Place your data on the Data Town Plan with the GT&I data strategy team.' },
+                { h: 'Define', p: 'Agree the terms in the semantic layer so others can trust them.' },
+                { h: 'Publish', p: 'Share it on the common platform and reuse what others share.' } ],
+              forYou: 'A clear, light path to join, and immediate access to what the other domains already connected.',
+              voice: 'Lab / verification: "[What we commit to]"' }
+          ];
+          const ch = this.state.ch;
+          const chapters = data.map((d, i) => ({ ...d,
+            pick: () => this.setState({ ch: i }),
+            rowBg: i === ch ? '#e9f1f7' : 'transparent',
+            dotBg: d.live ? '#e33353' : '#fff', dotFg: d.live ? '#fff' : '#11497b', dotBorder: d.live ? '#e33353' : '#bfd3e3' }));
+          const c = data[ch];
+          return {
+            chapters,
+            cur: { ...c, status: c.live ? 'Live' : 'In draft', tagBg: c.live ? '#e7f1e7' : '#f7eddb' },
+            isVision: ch === 0, notVision: ch !== 0,
+            prev: () => this.setState({ ch: (ch + 3) % 4 }),
+            next: () => this.setState({ ch: (ch + 1) % 4 })
+          };
+        }
+      }
+    </script>
+  </body>
+</html>

@@ -8,3 +8,4 @@ package-lock.json
 AGENTS.md
 AZURE_DEVOPS_BRANCH_SETUP.md
 IMPLEMENTATION_PROMPT.md
+_runtime/

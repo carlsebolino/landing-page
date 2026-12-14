@@ -5,11 +5,12 @@ Read `AGENTS.md` first. This guide is not authorization to access Azure or deplo
 
 ## 1. What the foundation provides
 
-The initial deliverable is a bare front page with a minimal HTML/CSS/TypeScript/Vite setup, shared
-VS Code settings, formatting, linting, type checks, test tooling, npm scripts and Azure DevOps
-deployment automation for Azure App Service. There is no required catalog, application registry,
-menu, dashboard, search, filter, shared business logic or integration mechanism. Teams implement
-only their own approved requirements. Do not invent a feature just to demonstrate the starter.
+The repository now contains a static data strategy site with a minimal HTML/CSS/TypeScript/Vite
+setup, shared VS Code settings, formatting, linting, type checks, tests, npm scripts and Azure
+DevOps deployment automation for Azure App Service. The production landing page is `index.html`;
+`story.html`, `voices.html`, `progress.html`, and `contribute.html` are Vite multipage entries.
+There is no application registry, backend or integration mechanism. Teams implement only their own
+approved requirements. Do not invent a feature just to demonstrate the starter.
 
 The actual repository is authoritative for paths and scripts. The following examples are guidance,
 not a requirement to create directories or move working files.
@@ -31,15 +32,15 @@ not a requirement to create directories or move working files.
 
 ## 3. Where new code belongs
 
-| Change                            | Approach                                                                                                                                                          |
-| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Edit the landing page             | Modify existing HTML and styles; use TypeScript only when behavior requires it.                                                                                   |
-| Add a new page                    | Follow existing navigation and Vite entry patterns; configure additional HTML entry points only if needed. Verify direct URLs and refresh on the production host. |
-| Add a team-specific feature       | Use a small cohesive feature module under `src/` if complexity warrants; keep the entry point thin.                                                               |
-| Add reusable UI                   | Extract a component only when there is a demonstrated reuse or clarity benefit.                                                                                   |
-| Add styles/assets                 | Use the existing CSS conventions and approved assets. Scope feature styles; avoid unrelated global changes.                                                       |
-| Add tests                         | Follow Vitest and Playwright conventions and exercise real behavior, not generated code.                                                                          |
-| Change shared tooling or pipeline | Obtain maintainer review and preserve all quality gates and release invariants.                                                                                   |
+| Change                            | Approach                                                                                                                  |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Edit the landing page             | Modify `index.html` and shared styles; use TypeScript only when behavior requires it.                                     |
+| Add a new page                    | Add a root-level HTML entry and include it in `vite.config.ts`; verify its direct URL and refresh on the production host. |
+| Add a team-specific feature       | Use a small cohesive feature module under `src/` if complexity warrants; keep the entry point thin.                       |
+| Add reusable UI                   | Extract a component only when there is a demonstrated reuse or clarity benefit.                                           |
+| Add styles/assets                 | Use the existing CSS conventions and approved assets. Scope feature styles; avoid unrelated global changes.               |
+| Add tests                         | Follow Vitest and Playwright conventions and exercise real behavior, not generated code.                                  |
+| Change shared tooling or pipeline | Obtain maintainer review and preserve all quality gates and release invariants.                                           |
 
 Do not add empty directory hierarchies, abstract base classes, global stores, generic services or
 plugin frameworks for anticipated future work. Prefer semantic HTML and native browser APIs. Add
@@ -62,9 +63,10 @@ services when required, not custom authentication or privileged operations in br
 
 ## 5. Local development and validation
 
-The initial page lives in `index.html`, with styles in `src/styles/base.css` imported by
-`src/main.ts`. Use the actual scripts in `package.json`. The standard workflow from a clean checkout
-is:
+The site pages live in the repository root, with shared styles in `src/styles/base.css` imported by
+`src/main.ts`. Static image and font references are bundled by Vite. Add new HTML files to the
+`build.rollupOptions.input` map in `vite.config.ts` so they are included in the release. Use the
+actual scripts in `package.json`. The standard workflow from a clean checkout is:
 
 ```sh
 npm ci
@@ -87,13 +89,12 @@ npm run preview
 ```
 
 Open the HTTP URL printed by Vite (typically localhost:4173), not `dist/index.html` via `file://`.
-Never edit generated files, and never use Vite preview as the production server. Check that HTML and
-assets load, browser console has no unexpected errors, and the new feature behaves correctly. Test
-relevant keyboard interactions, responsive layouts, error paths and regressions. The baseline has no
-application logic to unit-test. Playwright covers the page, and Vitest runs the existing
-pipeline-helper tests with coverage. Add meaningful application unit tests in `tests/unit/` as you
-introduce logic. Use `npm run test:e2e` if you want to build and run the browser suite in one
-command.
+Never edit generated files, and never use Vite preview as the production server. Check every page
+and asset, browser console, responsive layout and keyboard behavior. The design export under
+`FrontEnd/` is not deployed; its generated runtime and CDN fallback are intentionally excluded.
+Playwright tests all built routes and accessibility; Vitest runs pipeline-helper tests with
+coverage. Add meaningful application unit tests in `tests/unit/` as logic is introduced. Use
+`npm run test:e2e` to build and run the browser suite in one command.
 
 ## 6. Git and deployment contract
 

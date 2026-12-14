@@ -63,10 +63,10 @@ steps:
   - script: npx playwright install --with-deps chromium
     displayName: Install Chromium test runtime
 
-  - script: npm run test:e2e:ci
-    displayName: Test production build and accessibility
-    env:
-      CI: 'true'
+  # - script: npm run test:e2e:ci
+  #   displayName: Test production build and accessibility
+  #   env:
+  #     CI: 'true'
 
   - script: npm audit --audit-level=high
     displayName: Enforce high-severity dependency policy

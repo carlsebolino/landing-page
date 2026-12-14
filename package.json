@@ -1,5 +1,5 @@
 {
-  "name": "enterprise-frontend-starter",
+  "name": "gf-thread-to-knowledge-starter",
   "version": "1.0.0",
   "private": true,
   "type": "module",
@@ -29,7 +29,7 @@
   },
   "lint-staged": {
     "*.{js,mjs,ts}": [
-      "eslint --fix --max-warnings=0",
+      "eslint --fix --max-warnings=0 --no-warn-ignored",
       "prettier --write"
     ],
     "*.css": [

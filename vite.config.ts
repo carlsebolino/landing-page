@@ -1,4 +1,5 @@
 import { defineConfig, type Plugin } from 'vite';
+import { resolve } from 'node:path';
 
 function versionMarkerPlugin(): Plugin {
   return {
@@ -26,5 +27,14 @@ export default defineConfig({
   plugins: [versionMarkerPlugin()],
   build: {
     target: 'es2022',
+    rolldownOptions: {
+      input: {
+        index: resolve(import.meta.dirname, 'index.html'),
+        contribute: resolve(import.meta.dirname, 'Contribute.dc.html'),
+        progress: resolve(import.meta.dirname, 'Progress.dc.html'),
+        story: resolve(import.meta.dirname, 'Story.dc.html'),
+        voices: resolve(import.meta.dirname, 'Voices.dc.html'),
+      },
+    },
   },
 });

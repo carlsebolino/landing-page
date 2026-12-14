@@ -16,9 +16,9 @@ test('serves the starter page and its built stylesheet without browser errors', 
 
   const response = await page.goto('/');
   expect(response?.ok()).toBe(true);
-  await expect(page).toHaveTitle('Enterprise Frontend Starter');
+  await expect(page).toHaveTitle('Data strategy: home');
   await expect(
-    page.getByRole('main').getByRole('heading', { level: 1, name: 'Enterprise Frontend Starter' }),
+    page.getByRole('main').getByRole('heading', { level: 1, name: 'Data strategy: home' }),
   ).toBeVisible();
   expect((await stylesheet).ok()).toBe(true);
   expect(errors).toEqual([]);

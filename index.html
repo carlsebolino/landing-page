@@ -1,15 +1,848 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="UTF-8" />
+    <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Enterprise Frontend Starter</title>
+    <title>Data strategy: home</title>
+    <script src="./_runtime/react.js"></script>
+    <script src="./_runtime/react-dom.js"></script>
+    <script src="./_runtime/support.js"></script>
+    <style data-dc-design-system-vars>
+      @layer {
+        :root {
+          --dark-blue: #11497b;
+          --primary-blue: #126af3;
+          --light-blue: #47a6ff;
+          --navy: #092844;
+          --white: #ffffff;
+          --black: #000000;
+          --bg-ice-grey: #e9f1f7;
+          --bg-pale-green: #e7f1e7;
+          --bg-warm-beige: #f7eddb;
+          --bg-soft-peach: #f4e1d4;
+          --mist-blue: #bfd3e3;
+          --mist-green: #c8dbc8;
+          --sand-gold: #f5daa9;
+          --peach-tan: #edb99f;
+          --signal-red: #e33353;
+          --signal-orange: #f6aa33;
+          --signal-green: #4aa22c;
+          --surface: #ffffff;
+          --surface-subtle: #e9f1f7;
+          --ink: #11497b;
+          --accent: #126af3;
+          --brand-deep: #092844;
+          --space-1: 4px;
+          --space-2: 8px;
+          --space-4: 16px;
+          --space-6: 24px;
+          --space-8: 32px;
+          --space-12: 48px;
+          --radius-none: 0;
+          --radius-sm: 4px;
+          --radius-md: 8px;
+          --font-sans: 'Grundfos TheSans', Arial, sans-serif;
+          --font-display: 'Grundfos TheSans Extd', 'Grundfos TheSans', Arial, sans-serif;
+          --text-display: 900 56px/1.05 var(--font-display);
+          --text-heading-1: 700 40px/1.1 var(--font-display);
+          --text-heading-2: 700 28px/1.2 var(--font-display);
+          --text-heading-3: 700 20px/1.3 var(--font-sans);
+          --text-body-large: 400 18px/1.55 var(--font-sans);
+          --text-body: 400 16px/1.5 var(--font-sans);
+          --text-label: 700 14px/1.4 var(--font-sans);
+          --text-caption: 400 13px/1.4 var(--font-sans);
+        }
+      }
+    </style>
   </head>
   <body>
-    <main id="main-content">
-      <h1>Enterprise Frontend Starter</h1>
-      <p>A foundation for your team's frontend application.</p>
-    </main>
-    <script type="module" src="/src/main.ts"></script>
+    <x-dc>
+      <helmet>
+        <style>
+          @font-face {
+            font-family: 'Grundfos TheSans';
+            src: url(./assets/5dfac36e81cfed0aeea083ebc00c0333.woff2) format('woff2');
+            font-weight: 400;
+          }
+          @font-face {
+            font-family: 'Grundfos TheSans';
+            src: url(./assets/1197aa7386f769dd5d65cde60d2d165c.woff2) format('woff2');
+            font-weight: 700;
+          }
+          @font-face {
+            font-family: 'Grundfos TheSans Extd';
+            src: url(./assets/58483fa866a835a58217263d2c52f290.woff2) format('woff2');
+            font-weight: 700;
+          }
+          @font-face {
+            font-family: 'Grundfos TheSans Extd';
+            src: url(./assets/cf219d2999db756e1013be51cf666643.woff2) format('woff2');
+            font-weight: 900;
+          }
+          body {
+            margin: 0;
+            font-family: 'Grundfos TheSans', Arial, sans-serif;
+            color: #11497b;
+            background: #fff;
+          }
+          a {
+            color: #126af3;
+          }
+          a:hover {
+            color: #11497b;
+          }
+          .nav a {
+            color: #fff;
+            text-decoration: none;
+          }
+          .nav a:hover {
+            color: #47a6ff;
+          }
+          .card:hover {
+            outline: 2px solid #126af3;
+          }
+        </style>
+      </helmet>
+      <div style="min-width: 0">
+        <!-- NAV -->
+        <header aria-label="header" class="nav" style="background: #092844; color: #fff">
+          <div
+            style="
+              max-width: 1200px;
+              margin: 0 auto;
+              padding: 16px 32px;
+              display: flex;
+              flex-wrap: wrap;
+              align-items: center;
+              gap: 24px;
+            "
+          >
+            <a href="Main.dc.html" style="display: flex; align-items: center; gap: 12px">
+              <img
+                src="./assets/21fdcc40cb6fbae2e1373f9d412e1264.png"
+                alt="Grundfos"
+                style="height: 18px; width: auto"
+              />
+              <span
+                style="
+                  font-size: 14px;
+                  color: #bfd3e3;
+                  border-left: 1px solid #47a6ff;
+                  padding-left: 12px;
+                "
+                >Data strategy</span
+              >
+            </a>
+            <nav
+              style="
+                display: flex;
+                flex-wrap: wrap;
+                gap: 24px;
+                font-size: 14px;
+                font-weight: 700;
+                flex-grow: 1;
+                justify-content: center;
+              "
+            >
+              <a href="Main.dc.html" style="color: #47a6ff">Home</a>
+              <a href="Story.dc.html">The story</a>
+              <a href="Voices.dc.html">Domain voices</a>
+              <a href="Progress.dc.html">Progress</a>
+              <a href="Contribute.dc.html">Contribute</a>
+            </nav>
+            <div
+              style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #bfd3e3"
+            >
+              <span
+                style="
+                  width: 28px;
+                  height: 28px;
+                  border-radius: 50%;
+                  background: #11497b;
+                  display: grid;
+                  place-items: center;
+                  color: #fff;
+                  font-weight: 700;
+                  font-size: 12px;
+                "
+                >AB</span
+              >
+              Signed in with Entra ID
+            </div>
+          </div>
+        </header>
+
+        <!-- HERO -->
+        <section style="background: #092844; color: #fff">
+          <div
+            style="
+              max-width: 1200px;
+              margin: 0 auto;
+              padding: 56px 32px 72px;
+              display: flex;
+              flex-wrap: wrap;
+              gap: 48px;
+              align-items: center;
+            "
+          >
+            <div
+              style="
+                flex: 1 1 380px;
+                min-width: 0;
+                display: flex;
+                flex-direction: column;
+                gap: 20px;
+              "
+            >
+              <div
+                style="
+                  font-size: 13px;
+                  font-weight: 700;
+                  letter-spacing: 0.12em;
+                  text-transform: uppercase;
+                  color: #47a6ff;
+                "
+              >
+                Grundfos data strategy · led by GT&amp;I
+              </div>
+              <h1
+                style="
+                  margin: 0;
+                  font-family: 'Grundfos TheSans Extd', Arial, sans-serif;
+                  font-weight: 900;
+                  font-size: 52px;
+                  line-height: 1.05;
+                "
+              >
+                One digital thread for Grundfos
+              </h1>
+              <p style="margin: 0; font-size: 19px; line-height: 1.55; color: #e9f1f7">
+                Every product carries its data from specification to recovery. Connected once,
+                governed once, so every function can answer the questions it can't answer today.
+              </p>
+              <div style="display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px">
+                <a
+                  href="Story.dc.html"
+                  style="
+                    background: #126af3;
+                    color: #fff;
+                    padding: 14px 22px;
+                    border-radius: 4px;
+                    font-weight: 700;
+                    font-size: 15px;
+                    text-decoration: none;
+                  "
+                  >Follow the story</a
+                >
+                <a
+                  href="Progress.dc.html"
+                  style="
+                    border: 1px solid #47a6ff;
+                    color: #fff;
+                    padding: 13px 22px;
+                    border-radius: 4px;
+                    font-weight: 700;
+                    font-size: 15px;
+                    text-decoration: none;
+                  "
+                  >See where we are</a
+                >
+              </div>
+            </div>
+            <div
+              style="
+                flex: 1.4 1 520px;
+                min-width: 0;
+                display: flex;
+                flex-direction: column;
+                gap: 10px;
+              "
+            >
+              <video
+                controls=""
+                preload="none"
+                poster="./assets/4d10165597fe72e8b18aa32992a7cf17.jpg"
+                src="./assets/f007c1f4446717e2f16b8ea8d0a77ad7.mp4"
+                style="
+                  width: 100%;
+                  aspect-ratio: 16 / 9;
+                  display: block;
+                  background: #11497b;
+                  border: 1px solid #11497b;
+                "
+              ></video>
+              <div
+                style="
+                  display: flex;
+                  justify-content: space-between;
+                  font-size: 13px;
+                  color: #bfd3e3;
+                "
+              >
+                <span>Chapter 1 · The vision: one pump, nine lifecycle stages</span
+                ><span>3:23 · narrated</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- WHY IT MATTERS -->
+        <section style="background: #e9f1f7">
+          <div style="max-width: 1200px; margin: 0 auto; padding: 56px 32px">
+            <h2
+              style="
+                margin: 0 0 8px;
+                font-family: 'Grundfos TheSans Extd', Arial, sans-serif;
+                font-size: 28px;
+              "
+            >
+              What this gives the leadership team
+            </h2>
+            <p style="margin: 0 0 32px; font-size: 17px; max-width: 720px">
+              Three outcomes to decide on, not a technology programme.
+            </p>
+            <div
+              style="
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+                gap: 24px;
+              "
+            >
+              <div
+                style="
+                  background: #fff;
+                  border-radius: 8px;
+                  padding: 24px;
+                  display: flex;
+                  flex-direction: column;
+                  gap: 10px;
+                "
+              >
+                <div style="font-size: 13px; font-weight: 700; color: #126af3">01 · ONE TRUTH</div>
+                <h3 style="margin: 0; font-size: 20px">Cross-functional answers</h3>
+                <p style="margin: 0; font-size: 15px; line-height: 1.5">
+                  Finance, Manufacturing, Customer and Lab ask questions of the same product data,
+                  in the same language.
+                </p>
+              </div>
+              <div
+                style="
+                  background: #fff;
+                  border-radius: 8px;
+                  padding: 24px;
+                  display: flex;
+                  flex-direction: column;
+                  gap: 10px;
+                "
+              >
+                <div style="font-size: 13px; font-weight: 700; color: #126af3">02 · LOWER RISK</div>
+                <h3 style="margin: 0; font-size: 20px">Prove value before investing</h3>
+                <p style="margin: 0; font-size: 15px; line-height: 1.5">
+                  The PoV Factory tests capabilities cheaply, so big projects start with evidence,
+                  not hope.
+                </p>
+              </div>
+              <div
+                style="
+                  background: #fff;
+                  border-radius: 8px;
+                  padding: 24px;
+                  display: flex;
+                  flex-direction: column;
+                  gap: 10px;
+                "
+              >
+                <div style="font-size: 13px; font-weight: 700; color: #126af3">
+                  03 · CLEAR OWNERSHIP
+                </div>
+                <h3 style="margin: 0; font-size: 20px">Orchestrated, not fragmented</h3>
+                <p style="margin: 0; font-size: 15px; line-height: 1.5">
+                  GT&amp;I orchestrates the model, the semantic layer and the platform, with GPLM
+                  anchoring product data. Domains own their data.
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- THE STORY: THREAD NAV -->
+        <section style="background: #fff">
+          <div style="max-width: 1200px; margin: 0 auto; padding: 64px 32px">
+            <div
+              style="
+                display: flex;
+                flex-wrap: wrap;
+                justify-content: space-between;
+                align-items: end;
+                gap: 16px;
+                margin-bottom: 32px;
+              "
+            >
+              <div>
+                <h2
+                  style="
+                    margin: 0 0 8px;
+                    font-family: 'Grundfos TheSans Extd', Arial, sans-serif;
+                    font-size: 28px;
+                  "
+                >
+                  The story in four chapters
+                </h2>
+                <p style="margin: 0; font-size: 17px">
+                  From why, to how, to how you join. About 15 minutes in total.
+                </p>
+              </div>
+              <a href="Story.dc.html" style="font-weight: 700; font-size: 15px">Open the story →</a>
+            </div>
+            <div style="position: relative">
+              <div
+                aria-hidden="true"
+                style="
+                  position: absolute;
+                  left: 0;
+                  right: 0;
+                  top: 15px;
+                  height: 2px;
+                  background: #bfd3e3;
+                "
+              ></div>
+              <div
+                aria-hidden="true"
+                style="
+                  position: absolute;
+                  left: 0;
+                  width: 50%;
+                  top: 15px;
+                  height: 2px;
+                  background: #e33353;
+                "
+              ></div>
+              <div
+                style="
+                  position: relative;
+                  display: grid;
+                  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+                  gap: 24px;
+                "
+              >
+                <sc-for list="{{chapters}}" as="c" hint-placeholder-count="4">
+                  <a
+                    class="card"
+                    href="Story.dc.html"
+                    style="
+                      display: flex;
+                      flex-direction: column;
+                      gap: 12px;
+                      text-decoration: none;
+                      color: #11497b;
+                    "
+                  >
+                    <span
+                      style="width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700; background: {{c.dotBg}}; color: {{c.dotFg}}; border: 2px solid {{c.dotBorder}}"
+                      >{{c.n}}</span
+                    >
+                    <div
+                      style="
+                        background: #e9f1f7;
+                        border-radius: 8px;
+                        padding: 20px;
+                        display: flex;
+                        flex-direction: column;
+                        gap: 8px;
+                        min-height: 190px;
+                      "
+                    >
+                      <div
+                        style="
+                          display: flex;
+                          justify-content: space-between;
+                          font-size: 12px;
+                          font-weight: 700;
+                        "
+                      >
+                        <span style="color: #126af3">{{c.kicker}}</span
+                        ><span style="background: {{c.tagBg}}; padding: 2px 8px; border-radius: 4px"
+                          >{{c.status}}</span
+                        >
+                      </div>
+                      <h3 style="margin: 0; font-size: 19px; line-height: 1.3">{{c.title}}</h3>
+                      <p style="margin: 0; font-size: 14px; line-height: 1.5">{{c.blurb}}</p>
+                    </div>
+                  </a>
+                </sc-for>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ORCHESTRATION -->
+        <section style="background: #092844; color: #fff">
+          <div style="max-width: 1200px; margin: 0 auto; padding: 64px 32px">
+            <h2
+              style="
+                margin: 0 0 8px;
+                font-family: 'Grundfos TheSans Extd', Arial, sans-serif;
+                font-size: 28px;
+                color: #f5daa9;
+              "
+            >
+              Who drives it, who's in
+            </h2>
+            <p style="margin: 0 0 40px; font-size: 17px; color: #e9f1f7; max-width: 720px">
+              GT&amp;I orchestrates, with GPLM at the core of product data. The domains bring the
+              questions and own their data. Click a domain to hear it in their own words.
+            </p>
+            <div
+              style="
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+                gap: 24px;
+                align-items: center;
+              "
+            >
+              <div style="display: flex; flex-direction: column; gap: 24px">
+                <a
+                  href="Voices.dc.html"
+                  class="card"
+                  style="
+                    border: 1px solid #f5daa9;
+                    border-radius: 8px;
+                    padding: 18px;
+                    text-decoration: none;
+                    color: #fff;
+                    display: flex;
+                    flex-direction: column;
+                    gap: 6px;
+                  "
+                  ><span style="font-weight: 700; color: #f5daa9">● Finance</span
+                  ><span style="font-size: 14px; color: #e9f1f7"
+                    >"What does this product really cost us, end to end?"</span
+                  ></a
+                >
+                <a
+                  href="Voices.dc.html"
+                  class="card"
+                  style="
+                    border: 1px solid #edb99f;
+                    border-radius: 8px;
+                    padding: 18px;
+                    text-decoration: none;
+                    color: #fff;
+                    display: flex;
+                    flex-direction: column;
+                    gap: 6px;
+                  "
+                  ><span style="font-weight: 700; color: #edb99f">● Manufacturing</span
+                  ><span style="font-size: 14px; color: #e9f1f7"
+                    >"Which design change caused this yield drop?"</span
+                  ></a
+                >
+              </div>
+              <div
+                style="
+                  background: #11497b;
+                  border: 2px solid #47a6ff;
+                  border-radius: 8px;
+                  padding: 28px;
+                  text-align: center;
+                  display: flex;
+                  flex-direction: column;
+                  gap: 10px;
+                "
+              >
+                <div
+                  style="font-size: 12px; font-weight: 700; letter-spacing: 0.12em; color: #47a6ff"
+                >
+                  ORCHESTRATION
+                </div>
+                <div
+                  style="
+                    font-family: 'Grundfos TheSans Extd', Arial, sans-serif;
+                    font-weight: 900;
+                    font-size: 26px;
+                  "
+                >
+                  GT&amp;I
+                </div>
+                <div style="font-size: 14px; font-weight: 700; color: #f5daa9">
+                  incl. GPLM, driver of the data Community of Practice
+                </div>
+                <div style="font-size: 14px; line-height: 1.5; color: #e9f1f7">
+                  Enterprise Data Model · governed semantic layer · common data platform · PoV
+                  Factory
+                </div>
+                <div
+                  style="
+                    font-size: 13px;
+                    color: #bfd3e3;
+                    border-top: 1px solid #47a6ff;
+                    padding-top: 10px;
+                  "
+                >
+                  Community of Practice: GPLM with the data domains and IS
+                </div>
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 24px">
+                <a
+                  href="Voices.dc.html"
+                  class="card"
+                  style="
+                    border: 1px solid #c8dbc8;
+                    border-radius: 8px;
+                    padding: 18px;
+                    text-decoration: none;
+                    color: #fff;
+                    display: flex;
+                    flex-direction: column;
+                    gap: 6px;
+                  "
+                  ><span style="font-weight: 700; color: #c8dbc8">● Customer</span
+                  ><span style="font-size: 14px; color: #e9f1f7"
+                    >"How are our installed pumps actually performing?"</span
+                  ></a
+                >
+                <a
+                  href="Voices.dc.html"
+                  class="card"
+                  style="
+                    border: 1px solid #47a6ff;
+                    border-radius: 8px;
+                    padding: 18px;
+                    text-decoration: none;
+                    color: #fff;
+                    display: flex;
+                    flex-direction: column;
+                    gap: 6px;
+                  "
+                  ><span style="font-weight: 700; color: #47a6ff">● Lab / verification</span
+                  ><span style="font-size: 14px; color: #e9f1f7"
+                    >"Which test results still hold after this change?"</span
+                  ></a
+                >
+              </div>
+            </div>
+            <p style="margin: 24px 0 0; font-size: 13px; color: #bfd3e3">
+              Questions shown are placeholders: replace each with the one the domain names in its
+              interview.
+            </p>
+          </div>
+        </section>
+
+        <!-- PROGRESS SNAPSHOT -->
+        <section style="background: #e7f1e7">
+          <div style="max-width: 1200px; margin: 0 auto; padding: 56px 32px">
+            <div
+              style="
+                display: flex;
+                flex-wrap: wrap;
+                justify-content: space-between;
+                align-items: end;
+                gap: 16px;
+                margin-bottom: 28px;
+              "
+            >
+              <h2
+                style="
+                  margin: 0;
+                  font-family: 'Grundfos TheSans Extd', Arial, sans-serif;
+                  font-size: 28px;
+                "
+              >
+                Where we are
+              </h2>
+              <a href="Progress.dc.html" style="font-weight: 700; font-size: 15px"
+                >Full progress view →</a
+              >
+            </div>
+            <div
+              style="
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+                gap: 24px;
+              "
+            >
+              <div
+                style="
+                  background: #fff;
+                  border-radius: 8px;
+                  padding: 22px;
+                  display: flex;
+                  flex-direction: column;
+                  gap: 6px;
+                "
+              >
+                <span style="font-size: 13px; font-weight: 700">Foundations</span
+                ><span
+                  style="
+                    font-family: 'Grundfos TheSans Extd', Arial, sans-serif;
+                    font-size: 32px;
+                    font-weight: 900;
+                  "
+                  >[x] of 3</span
+                ><span style="font-size: 13px">EDM, semantic layer, platform in place</span>
+              </div>
+              <div
+                style="
+                  background: #fff;
+                  border-radius: 8px;
+                  padding: 22px;
+                  display: flex;
+                  flex-direction: column;
+                  gap: 6px;
+                "
+              >
+                <span style="font-size: 13px; font-weight: 700">Domains connected</span
+                ><span
+                  style="
+                    font-family: 'Grundfos TheSans Extd', Arial, sans-serif;
+                    font-size: 32px;
+                    font-weight: 900;
+                  "
+                  >[x] of 4</span
+                ><span style="font-size: 13px">Mapped to the Data Town Plan</span>
+              </div>
+              <div
+                style="
+                  background: #fff;
+                  border-radius: 8px;
+                  padding: 22px;
+                  display: flex;
+                  flex-direction: column;
+                  gap: 6px;
+                "
+              >
+                <span style="font-size: 13px; font-weight: 700">PoVs in the factory</span
+                ><span
+                  style="
+                    font-family: 'Grundfos TheSans Extd', Arial, sans-serif;
+                    font-size: 32px;
+                    font-weight: 900;
+                  "
+                  >[n]</span
+                ><span style="font-size: 13px">Exploring or proving value</span>
+              </div>
+              <div
+                style="
+                  background: #fff;
+                  border-radius: 8px;
+                  padding: 22px;
+                  display: flex;
+                  flex-direction: column;
+                  gap: 6px;
+                "
+              >
+                <span style="font-size: 13px; font-weight: 700">Ideas received</span
+                ><span
+                  style="
+                    font-family: 'Grundfos TheSans Extd', Arial, sans-serif;
+                    font-size: 32px;
+                    font-weight: 900;
+                  "
+                  >[n]</span
+                ><span style="font-size: 13px">From across the organisation</span>
+              </div>
+            </div>
+            <p style="margin: 16px 0 0; font-size: 13px">
+              Last updated [date] by the GT&amp;I data strategy team.
+            </p>
+          </div>
+        </section>
+
+        <!-- CTA -->
+        <section style="background: #fff">
+          <div
+            style="
+              max-width: 1200px;
+              margin: 0 auto;
+              padding: 56px 32px;
+              display: flex;
+              flex-wrap: wrap;
+              gap: 32px;
+              align-items: center;
+              justify-content: space-between;
+            "
+          >
+            <div style="flex: 1 1 420px; min-width: 0">
+              <h2
+                style="
+                  margin: 0 0 8px;
+                  font-family: 'Grundfos TheSans Extd', Arial, sans-serif;
+                  font-size: 28px;
+                "
+              >
+                Got a question the thread should answer?
+              </h2>
+              <p style="margin: 0; font-size: 17px">
+                Send an idea, a use case or a PoV proposal. The team reviews every one and shows
+                where it went.
+              </p>
+            </div>
+            <div style="display: flex; flex-wrap: wrap; gap: 12px">
+              <a
+                href="Contribute.dc.html"
+                style="
+                  background: #126af3;
+                  color: #fff;
+                  padding: 14px 22px;
+                  border-radius: 4px;
+                  font-weight: 700;
+                  font-size: 15px;
+                  text-decoration: none;
+                "
+                >Share an idea</a
+              >
+              <a
+                href="Contribute.dc.html"
+                style="
+                  border: 1px solid #126af3;
+                  padding: 13px 22px;
+                  border-radius: 4px;
+                  font-weight: 700;
+                  font-size: 15px;
+                  text-decoration: none;
+                "
+                >Propose a PoV</a
+              >
+            </div>
+          </div>
+        </section>
+
+        <footer style="background: #092844; color: #bfd3e3; font-size: 13px">
+          <div
+            style="
+              max-width: 1200px;
+              margin: 0 auto;
+              padding: 28px 32px;
+              display: flex;
+              flex-wrap: wrap;
+              gap: 16px;
+              justify-content: space-between;
+            "
+          >
+            <span
+              >Owned by Group Technology &amp; Innovation and Global Product Lifecycle Management ·
+              internal only</span
+            >
+            <span>Contact: [team mailbox] · Hosted on Azure, sign-in with Entra ID</span>
+          </div>
+        </footer>
+      </div>
+    </x-dc>
+    <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":3000}}'>
+      class Component extends DCLogic {
+        renderVals() {
+          const live = { dotBg: '#e33353', dotFg: '#fff', dotBorder: '#e33353', tagBg: '#e7f1e7', status: 'Live' };
+          const draft = { dotBg: '#fff', dotFg: '#11497b', dotBorder: '#bfd3e3', tagBg: '#f7eddb', status: 'In draft' };
+          return {
+            chapters: [
+              { n: '1', kicker: 'WHY · THE VISION', title: 'One pump, one digital thread', blurb: 'Watch a pump gather knowledge from specification to recovery, and see domain agents answer across it.', ...live },
+              { n: '2', kicker: 'WHY · THE GAP', title: 'PLM is not the digital thread', blurb: 'Why a PLM platform alone falls short, and the three foundations we need: EDM, semantic layer, common platform.', ...live },
+              { n: '3', kicker: 'HOW · PROVE IT', title: 'From Data Town Plan to PoV Factory', blurb: 'How the Enterprise Data Model guides what we test, and how we prove value before we invest.', ...draft },
+              { n: '4', kicker: 'JOIN · CONTRIBUTE', title: 'How to add to the thread', blurb: 'What your domain does to connect its data, and what you get back.', ...draft }
+            ]
+          };
+        }
+      }
+    </script>
   </body>
 </html>
