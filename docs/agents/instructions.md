@@ -11,6 +11,9 @@ Read the [application structure](../application/architecture.md) and
 - Keep local development simple. Add UI, build tooling, databases, authentication or deployment
   infrastructure only when explicitly requested and approved. Never implement custom authentication.
 - Keep secrets out of source control. Do not request credentials or connect to Azure.
+- Follow the [dependency guide](../development/dependencies.md). Install from the platform
+  locks. Regenerate them only for a reviewed dependency change. Keep findings visible and
+  never approve your own security exception.
 - Make focused changes. Follow the user's instructions about verification and report exactly
   what ran, what remains unverified and any manual follow-up.
 - Do not commit, push, merge, rewrite history, change protected settings or provision resources
@@ -21,6 +24,12 @@ Read the [application structure](../application/architecture.md) and
 Branch from `dev` into short-lived `feature/*`, `fix/*`, `chore/*` or equivalent branches. Open PRs into `dev`; promote `dev` into `main` only through an approved PR. Keep `dev` and `main` protected. Do not directly push or force-push protected branches, bypass policies, auto-approve your own changes or delete long-lived branches. Prefer small focused commits and descriptive Conventional Commit messages when committing is authorized.
 
 Require independent review, resolved comments and passing automatic build validation for both protected branches. Configure Azure Repos branch policies and required status checks outside YAML. Main promotion requires `dev` as source, no-fast-forward merge strategy, equality of proposed main and source dev trees, and an eligible successful CI artifact for that exact dev commit. Do not squash or rebase the promotion. Reconcile branch divergence in `dev` and validate again. Treat production hotfixes as expedited changes through the same protected flow; an emergency exception requires explicit approval and reconciliation before normal releases resume.
+
+After a merge into `dev`, run the quality checks, build once and validate that exact package
+in staging. Require matching staging evidence for the `dev` to `main` PR. After merge, repeat
+the checks on `main` and verify the staged build before independent production approval and
+slot swap. Never rebuild for promotion. Hold one shared exclusive lock from staging deployment
+through review, approval, swap, verification and any recovery.
 
 The local starter pipelines were removed. The [release safeguards](../operations/release-runbook.md)
 remain requirements for any future deployment work. Changes to governance or enforcement

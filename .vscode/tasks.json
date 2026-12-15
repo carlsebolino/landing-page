@@ -15,7 +15,9 @@
         "  python -m venv .venv;",
         "  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }",
         "};",
-        ".\\.venv\\Scripts\\python.exe -m pip install -r requirements-dev.txt;",
+        ".\\.venv\\Scripts\\python.exe -m scripts.locks install dev;",
+        "if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE };",
+        ".\\.venv\\Scripts\\python.exe -m scripts.secret_scan install;",
         "if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE };",
         "Write-Host 'Setup complete. Choose Terminal > Run Task > Flask: Run.'"
       ],
@@ -39,6 +41,28 @@
       "presentation": {
         "reveal": "always",
         "panel": "dedicated"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Quality: Check All",
+      "detail": "Check formatting, lint, types, locks, secrets, vulnerabilities, coverage and a clean runtime install.",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "args": ["scripts/check.py", "all"],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "mypy: Check Types",
+      "detail": "Check Python types in the application and tests using pyproject.toml.",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "args": ["-m", "mypy"],
+      "options": {
+        "cwd": "${workspaceFolder}"
       },
       "problemMatcher": []
     },

@@ -1,2 +1,2 @@
 class Config:
-    APP_NAME = "The Thread to Knowledge"
+    APP_NAME: str = "The Thread to Knowledge"

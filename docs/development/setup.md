@@ -16,12 +16,47 @@ If you just installed Python, restart VS Code so it picks up the change.
    `.venv\Scripts\python.exe`.
 5. Choose **Terminal → Run Task… → Flask: Run** or [debug with F5](#debug-with-breakpoints).
 
-The [setup task](../../.vscode/tasks.json) creates `.venv` if needed and installs
-[requirements-dev.txt](../../requirements-dev.txt), including Flask, dotenv support, Ruff and djLint.
-Run it again after either requirements file changes. It reuses the existing virtual environment.
+The [setup task](../../.vscode/tasks.json) creates or reuses `.venv`, installs the
+[Windows development lock](../../locks/windows-dev.txt) and verifies the Gitleaks archive
+before installing it in the environment. Rerun setup when the lock or scanner version
+changes. See [dependency management](dependencies.md) for Linux and lock updates.
 
 The [workspace settings](../../.vscode/settings.json) format Python and Jinja files on save.
 In Python files, **Ctrl+S** also applies safe Ruff fixes and organizes imports.
+
+## Run local quality checks
+
+After setup, choose **Terminal → Run Task… → Quality: Check All** or run this command
+from the repository root.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/check.py all
+```
+
+On Linux, use `.venv/bin/python scripts/check.py all`. The runner stops at the first
+failure and returns the failing command's exit code. Replace `all` with an individual
+check to investigate a failure.
+
+| Check | What it verifies |
+| --- | --- |
+| `format`, `lint`, `types` | Ruff formatting, Ruff linting and strict mypy checks, respectively. |
+| `dependencies` | Check all four locks, installed versions and compatibility with `pip check`. |
+| `secrets` | Scan locally available Git history and current source with Gitleaks. |
+| `audit` | Audit runtime and development locks against PyPI with pip-audit. |
+| `maintenance` | Generate the advisory report separately from `all`. |
+| `test` | Pytest discovery and execution without coverage enforcement. |
+| `coverage` | The same tests with branch coverage, a terminal summary and `coverage.xml`. |
+| `startup` | Flask loads `main:app` and lists routes. Linux also checks Gunicorn configuration and application loading. |
+| `runtime` | Install the hashed runtime lock in a temporary environment, check dependencies and run startup on a clean copy of the application. |
+
+`all` runs the tests once via `coverage` and checks startup via `runtime`. It needs
+PyPI access for vulnerability data. A local wheel directory can support offline installation,
+but an incomplete audit still fails. The command creates no release artifact.
+
+The first application tests measured 91.67% combined statement and branch coverage.
+The initial floor is 90%. Coverage measures application code, including `main.py` and
+`config.py`, and excludes tests, check scripts and the virtual environment.
+The Flask test client exercises the WSGI app without launching the local development server.
 
 ## Run or debug in VS Code
 
@@ -68,19 +103,70 @@ If VS Code cannot find Python or Ruff, rerun **Flask: Set Up Project**.
 
 ### Optional PowerShell commands
 
-Ruff uses [pyproject.toml](../../pyproject.toml) for Python 3.12, an 88-character line length
-and import sorting. Run both checks from the repository root without changing files.
+Ruff uses [pyproject.toml](../../pyproject.toml) for Python 3.12 and an 88-character
+line length. Run both checks from the repository root without changing source files.
 
 ```powershell
 .\.venv\Scripts\python.exe -m ruff check .
 .\.venv\Scripts\python.exe -m ruff format --check .
 ```
 
-To apply safe fixes and format files, run the following commands and review the changes.
+`ruff check .` exits with code 1 on lint violations. Each finding includes a location and
+rule code. For example, run `.\.venv\Scripts\python.exe -m ruff rule B006` to learn why
+a mutable default argument can cause bugs. Review any remaining findings after applying
+safe fixes.
+
+`ruff format --check .` exits with code 0 when formatting passes and 1 when files need
+formatting. It leaves source files unchanged. Use `ruff format .` to apply formatting
+only, then review the diff and repeat the check.
+
+To apply both safe lint fixes and formatting, run the following commands.
 
 ```powershell
 .\.venv\Scripts\python.exe -m ruff check --fix .
 .\.venv\Scripts\python.exe -m ruff format .
+```
+
+### Lint rules and verification
+
+The project extends Ruff's defaults with error and import checks (`E4`, `E7`, `E9`, `F`,
+`I`), common mistakes (`B`), Python modernization (`UP`) and security checks (`S`).
+`C901` flags functions with cyclomatic complexity above 10 for refactoring.
+
+The Blueprint must exist before its routes are imported (`E402`). The formatting test
+and check scripts invoke controlled commands without a shell (`S603`). These
+exceptions apply only at the relevant calls. Pytest assertions are allowed in test
+modules (`S101`). Application code must use explicit checks for required configuration.
+
+Run the regression tests from the repository root. They check that Ruff reports the
+expected violations without changing temporary files. The formatting test also verifies
+that an explicit format fixes its sample.
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_formatting.py
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_linting.py
+```
+
+## Check Python types
+
+Choose **Terminal → Run Task… → mypy: Check Types** in VS Code, or run the equivalent
+command from the repository root. If mypy is missing, rerun **Flask: Set Up Project**.
+
+```powershell
+.\.venv\Scripts\python.exe -m mypy
+```
+
+[pyproject.toml](../../pyproject.toml) enables strict checking for `app/`, `config.py`,
+`main.py` and `tests/` on Python 3.12. A type error exits with code 1. For example,
+`[return-value]` means a returned value conflicts with the function's declared type.
+Use Flask's test client to verify the actual response, since mypy cannot verify values
+loaded into Flask's configuration at runtime.
+
+Run the following regression test to confirm that an incorrect return type and missing
+annotations both fail in a temporary example.
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_type_checking.py
 ```
 
 ## Lint and format Jinja in VS Code
@@ -102,11 +188,12 @@ using the Jinja profile in [pyproject.toml](../../pyproject.toml). Review the ch
 ## Optional PowerShell setup and launch
 
 If you prefer PowerShell, open it in the repository root. Skip the first command if `.venv`
-already exists.
+already exists. Run each command only if the previous one succeeded.
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m scripts.locks install dev
+.\.venv\Scripts\python.exe -m scripts.secret_scan install
 ```
 
 Run Flask from the repository root. The CLI reads [`.flaskenv`](../../.flaskenv)
