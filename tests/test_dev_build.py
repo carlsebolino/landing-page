@@ -93,8 +93,11 @@ def test_pinned_checkout(monkeypatch: pytest.MonkeyPatch) -> None:
         git("init", "-q", "-b", "dev")
         git("config", "user.name", "Build fixture")
         git("config", "user.email", "fixture@example.invalid")
-        Path(".gitignore").write_text("ignored.py\n")
-        Path("main.py").write_text("value = 1\n")
+        Path(".gitignore").write_text("ignored.*\n__pycache__/\n")
+        for name in package.REQUIRED:
+            path = Path(name)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"fixture\n")
         git("add", ".")
         tree = git("write-tree").decode().strip()
         sha = git("commit-tree", tree, "-m", "fixture").decode().strip()
@@ -108,14 +111,32 @@ def test_pinned_checkout(monkeypatch: pytest.MonkeyPatch) -> None:
             pytest.raises(SystemExit),
         ):
             ci.check_checkout(sha)
-        Path("app/main").mkdir(parents=True)
-        Path("app/main/ignored.py").write_text("value = 2\n")
-        with pytest.raises(SystemExit):
-            ci.check_checkout(sha)
-        Path("app/main/ignored.py").unlink()
+        Path("app/main/__pycache__").mkdir()
+        Path("app/main/__pycache__/routes.pyc").touch()
+        ci.check_checkout(sha)
+        for extra in (
+            "app/main/ignored.py",
+            "app/templates/ignored.html",
+            "app/static/css/ignored.css",
+            "app/static/assets/images/ignored.png",
+            "app/static/assets/video/ignored.mp4",
+            "app/static/css/untracked.css",
+        ):
+            Path(extra).touch()
+            with pytest.raises(SystemExit):
+                ci.check_checkout(sha)
+            Path(extra).unlink()
         Path("main.py").write_text("value = 3\n")
         with pytest.raises(SystemExit):
             ci.check_checkout(sha)
+        Path("main.py").write_bytes(b"fixture\n")
+        # A clean commit and matching fingerprint cannot excuse a missing asset.
+        git("rm", "-q", "app/static/css/site.css")
+        tree = git("write-tree").decode().strip()
+        missing = git("commit-tree", tree, "-m", "missing").decode().strip()
+        git("update-ref", "HEAD", missing)
+        with pytest.raises(SystemExit, match="Missing required"):
+            ci.check_checkout(missing)
 
 
 @pytest.fixture

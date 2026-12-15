@@ -1,24 +1,96 @@
 """Build or exercise a trusted, extracted Linux ZIP locally. Never publish it."""
 
 import argparse
+import csv
 import json
 import re
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
 from http.client import HTTPConnection
-from pathlib import Path
-from zipfile import ZIP_DEFLATED, ZipFile
+from pathlib import Path, PurePosixPath
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-from scripts import artifact, locks
+from scripts import artifact, locks, pr_guard
 
 PACKAGES = Path(".python_packages/lib/site-packages")
 MARKER = "build-id.txt"
+REQUIRED = {
+    "main.py",
+    "config.py",
+    "app/__init__.py",
+    "app/main/__init__.py",
+    "app/main/routes.py",
+    "app/templates/base.html",
+    "app/templates/_navigation.html",
+    "app/templates/_vision_video.html",
+    "app/static/css/site.css",
+    "app/static/assets/fonts/1197aa7386f769dd5d65cde60d2d165c.woff2",
+    "app/static/assets/fonts/58483fa866a835a58217263d2c52f290.woff2",
+    "app/static/assets/fonts/5dfac36e81cfed0aeea083ebc00c0333.woff2",
+    "app/static/assets/fonts/cf219d2999db756e1013be51cf666643.woff2",
+    "app/static/assets/images/21fdcc40cb6fbae2e1373f9d412e1264.png",
+    "app/static/assets/images/4d10165597fe72e8b18aa32992a7cf17.jpg",
+    "app/static/assets/images/a33530ea165c1c00fb0c5717b8c69318.jpg",
+    "app/static/assets/video/f007c1f4446717e2f16b8ea8d0a77ad7.mp4",
+}
+
+
+def regular_file(root: Path, name: str) -> Path:
+    path = root
+    for part in PurePosixPath(name).parts:
+        path /= part
+        if path.is_symlink() or path.is_junction():
+            raise SystemExit(f"Linked package input: {name}")
+    if not path.is_file():
+        raise SystemExit(f"Missing regular package input: {name}")
+    return path
+
+
+def python_source(name: str) -> bool:
+    path = PurePosixPath(name)
+    excluded = {"static", "templates", "__pycache__", "_runtime", "docs", "screenshots"}
+    return (
+        path.parts[0] == "app"
+        and path.suffix == ".py"
+        and path.stem.isidentifier()
+        and all(p.isidentifier() and p not in excluded for p in path.parts[1:-1])
+    )
+
+
+def application_files(root: Path) -> dict[str, Path]:
+    """Use the same Git input boundary for CI, local assembly and retesting."""
+
+    def git(*args: str) -> bytes:
+        return pr_guard.git("-C", str(root), *args, "--", "main.py", "config.py", "app")
+
+    # Deliberately omit --exclude-standard so ignored sources cannot mask omissions.
+    if git("ls-files", "--others", "--exclude=**/__pycache__/*.pyc", "-z"):
+        raise SystemExit("Untracked or ignored application inputs.")
+    files = {}
+    for entry in git("ls-files", "--stage", "-z").split(b"\0"):
+        if not entry:
+            continue
+        metadata, raw = entry.split(b"\t", 1)
+        mode, _, stage = metadata.split()
+        name = raw.decode()
+        if mode not in {b"100644", b"100755"} or stage != b"0":
+            raise SystemExit(f"Expected a regular tracked file: {name}")
+        if name not in REQUIRED and not python_source(name):
+            raise SystemExit(f"Unexpected application input: {name}")
+        files[name] = regular_file(root, name)
+    if missing := REQUIRED - files.keys():
+        raise SystemExit(f"Missing required application input: {min(missing)}")
+    if git("diff", "--name-only", "-z"):
+        raise SystemExit("Application inputs differ from the index.")
+    return files
 
 
 def build(output: Path, build_id: str) -> None:
     """Install only during assembly, into a new directory on every invocation."""
+    sources = application_files(locks.ROOT)
     locks.pins("linux", "runtime")
     with tempfile.TemporaryDirectory() as directory:
         target = Path(directory) / PACKAGES
@@ -34,17 +106,12 @@ def build(output: Path, build_id: str) -> None:
         )
         output.parent.mkdir(parents=True, exist_ok=True)
         with ZipFile(output, "x", compression=ZIP_DEFLATED) as archive:
-            root = locks.ROOT
-            for path in (
-                root / "main.py",
-                root / "config.py",
-                *(root / "app").rglob("*.py"),
-            ):
-                if path.is_symlink() or not path.is_file():
-                    raise SystemExit("Expected regular application source files")
-                archive.write(path, path.relative_to(root))
+            for name, path in sources.items():
+                archive.write(path, name)
             for path in target.rglob("*"):
                 # Console scripts contain build-machine paths. Launch via -m instead.
+                if path.is_symlink() or path.is_junction():
+                    raise SystemExit("Linked runtime dependency")
                 if path.is_file() and path.relative_to(target).parts[0] != "bin":
                     archive.write(path, path.relative_to(directory))
             archive.writestr(MARKER, build_id + "\n")
@@ -117,6 +184,56 @@ def smoke_test(site: Path) -> None:
                     server.kill()
 
 
+def runtime_files(archive: ZipFile) -> set[str]:
+    """Account for installed wheel files, excluding the omitted console launchers."""
+    prefix = PACKAGES.as_posix() + "/"
+    files = set()
+    names = set(archive.namelist())
+    for name in names:
+        if not name.startswith(prefix) or not name.endswith(".dist-info/METADATA"):
+            continue
+        record = name.removesuffix("METADATA") + "RECORD"
+        if record not in names:
+            raise SystemExit("Missing runtime RECORD")
+        for row in csv.reader(archive.read(record).decode().splitlines()):
+            if not row or not row[0]:
+                raise SystemExit("Invalid runtime RECORD")
+            if not row[0].startswith("../../bin/"):
+                files.add(prefix + row[0])
+    return files
+
+
+def check_content(archive: ZipFile, member: ZipInfo, path: Path) -> None:
+    with archive.open(member) as data, path.open("rb") as source:
+        while chunk := source.read(1024 * 1024):
+            if data.read(len(chunk)) != chunk:
+                raise SystemExit(f"Changed ZIP entry: {member.filename}")
+        if data.read(1):
+            raise SystemExit(f"Changed ZIP entry: {member.filename}")
+
+
+def check_members(archive: ZipFile, sources: dict[str, Path]) -> None:
+    expected = {MARKER, *sources, *runtime_files(archive)}
+    for member in archive.infolist():
+        name = member.filename
+        path = PurePosixPath(name)
+        kind = stat.S_IFMT(member.external_attr >> 16)
+        if (
+            kind not in {0, stat.S_IFREG}
+            or path.as_posix() != name
+            or ".." in path.parts
+            or "\\" in name
+            or ":" in name
+            or name not in expected
+        ):
+            raise SystemExit(f"Unexpected ZIP entry: {name}")
+        expected.remove(name)
+        if name in sources:
+            check_content(archive, member, sources[name])
+    if expected:
+        raise SystemExit(f"Missing ZIP entry: {min(expected)}")
+
+
 def verify(package: Path, build_id: str) -> None:
     packages = artifact.inventory(package)
     with tempfile.TemporaryDirectory() as directory:
@@ -128,6 +245,7 @@ def verify(package: Path, build_id: str) -> None:
                 or archive.read(MARKER) != expected
             ):
                 raise SystemExit("Missing or incorrect build marker")
+            check_members(archive, application_files(locks.ROOT))
             archive.extractall(site)
         smoke_test(site)
     print(

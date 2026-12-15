@@ -20,13 +20,12 @@ def check_checkout(commit: str) -> None:
     if (
         git("rev-parse", "HEAD").decode().strip() != commit
         or git("status", "--porcelain", "--untracked-files=all")
-        # The builder walks app/ even for files ignored by Git.
-        or git("ls-files", "--others", "--", "app/*.py")
         or pr_guard.fingerprint() != os.environ["VALIDATOR_CONTROLS_SHA256"]
     ):
         raise SystemExit(
             "Checkout differs from the integrated commit or approved controls."
         )
+    package.application_files(Path.cwd())
 
 
 def check_context() -> str:

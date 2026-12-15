@@ -70,6 +70,64 @@ def test_valid_index_ignores_unstaged_edits(repo: Path) -> None:
     assert (repo / "two words.py").read_bytes() == b"answer=42"
 
 
+def test_video_exception_uses_staged_bytes_and_keeps_scanning(repo: Path) -> None:
+    name = pre_commit.VIDEO_PATH.decode()
+    path = repo / name
+    path.parent.mkdir(parents=True)
+    shutil.copyfile(ROOT / name, path)
+    pre_commit.git("add", name)
+    before = pre_commit.git("ls-files", "--stage")
+    path.write_bytes(b"unstaged edit")
+    result = run_checks()
+    assert result.returncode == 0, result.stderr
+    assert pre_commit.git("ls-files", "--stage") == before
+    assert path.read_bytes() == b"unstaged edit"
+
+    (repo / "notes.txt").write_bytes(b"token = " + marker() + b"\n")
+    pre_commit.git("add", "notes.txt")
+    result = run_checks()
+    assert result.returncode == 1
+    assert "Gitleaks blocked" in result.stderr
+    assert marker().decode() not in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize(
+    ("case", "reason"),
+    [
+        ("changed", "SHA-256"),
+        ("truncated", "size"),
+        ("export", "1 MiB"),
+        ("symlink", "mode"),
+        ("executable", "mode"),
+    ],
+)
+def test_video_exception_is_exact(repo: Path, case: str, reason: str) -> None:
+    original = ROOT / pre_commit.VIDEO_PATH.decode()
+    name = (
+        "assets/" + original.name
+        if case == "export"
+        else pre_commit.VIDEO_PATH.decode()
+    )
+    path = repo / name
+    path.parent.mkdir(parents=True)
+    shutil.copyfile(original, path)
+    if case == "changed":
+        with path.open("r+b") as stream:
+            stream.write(b"\xff")
+    if case == "truncated":
+        path.write_bytes(b"small replacement\n")
+    pre_commit.git("add", name)
+    if case in {"symlink", "executable"}:
+        mode = "120000" if case == "symlink" else "100755"
+        oid = pre_commit.git("rev-parse", ":" + name).decode().strip()
+        pre_commit.git("update-index", "--cacheinfo", mode, oid, name)
+    shutil.copyfile(original, path)
+    result = run_checks()
+    assert result.returncode == 1
+    assert reason in result.stderr
+    assert "fatal:" not in result.stderr
+
+
 def test_staged_imports_without_local_modules(repo: Path) -> None:
     # Only the changed file is present in the hook's temporary directory.
     path = repo / "example.py"

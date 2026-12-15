@@ -1,0 +1,172 @@
+@layer {
+  :root {
+    --dark-blue: #11497b;
+    --primary-blue: #126af3;
+    --light-blue: #47a6ff;
+    --navy: #092844;
+    --white: #ffffff;
+    --black: #000000;
+    --bg-ice-grey: #e9f1f7;
+    --bg-pale-green: #e7f1e7;
+    --bg-warm-beige: #f7eddb;
+    --bg-soft-peach: #f4e1d4;
+    --mist-blue: #bfd3e3;
+    --mist-green: #c8dbc8;
+    --sand-gold: #f5daa9;
+    --peach-tan: #edb99f;
+    --signal-red: #e33353;
+    --signal-orange: #f6aa33;
+    --signal-green: #4aa22c;
+    --surface: #ffffff;
+    --surface-subtle: #e9f1f7;
+    --ink: #11497b;
+    --accent: #126af3;
+    --brand-deep: #092844;
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-4: 16px;
+    --space-6: 24px;
+    --space-8: 32px;
+    --space-12: 48px;
+    --radius-none: 0;
+    --radius-sm: 4px;
+    --radius-md: 8px;
+    --font-sans: 'Grundfos TheSans', Arial, sans-serif;
+    --font-display: 'Grundfos TheSans Extd', 'Grundfos TheSans', Arial, sans-serif;
+    --text-display: 900 56px/1.05 var(--font-display);
+    --text-heading-1: 700 40px/1.1 var(--font-display);
+    --text-heading-2: 700 28px/1.2 var(--font-display);
+    --text-heading-3: 700 20px/1.3 var(--font-sans);
+    --text-body-large: 400 18px/1.55 var(--font-sans);
+    --text-body: 400 16px/1.5 var(--font-sans);
+    --text-label: 700 14px/1.4 var(--font-sans);
+    --text-caption: 400 13px/1.4 var(--font-sans);
+  }
+}
+
+@font-face {
+  font-family: 'Grundfos TheSans';
+  src: url(../assets/fonts/5dfac36e81cfed0aeea083ebc00c0333.woff2) format('woff2');
+  font-weight: 400;
+}
+
+@font-face {
+  font-family: 'Grundfos TheSans';
+  src: url(../assets/fonts/1197aa7386f769dd5d65cde60d2d165c.woff2) format('woff2');
+  font-weight: 700;
+}
+
+@font-face {
+  font-family: 'Grundfos TheSans Extd';
+  src: url(../assets/fonts/58483fa866a835a58217263d2c52f290.woff2) format('woff2');
+  font-weight: 700;
+}
+
+@font-face {
+  font-family: 'Grundfos TheSans Extd';
+  src: url(../assets/fonts/cf219d2999db756e1013be51cf666643.woff2) format('woff2');
+  font-weight: 900;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  color: var(--ink);
+  background: var(--surface);
+}
+
+a {
+  color: var(--primary-blue);
+}
+
+a:hover {
+  color: var(--dark-blue);
+}
+
+.nav {
+  background: var(--navy);
+  color: var(--white);
+}
+
+.nav a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.nav a:hover,
+.nav a[aria-current="page"] {
+  color: var(--light-blue);
+}
+
+.nav-inner,
+.nav nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+}
+
+.nav-inner {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: var(--space-4) var(--space-8);
+  align-items: center;
+}
+
+.nav-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.nav-brand img {
+  height: 18px;
+  width: auto;
+}
+
+.nav-brand span {
+  font-size: 14px;
+  color: var(--mist-blue);
+  border-left: 1px solid var(--light-blue);
+  padding-left: 12px;
+}
+
+.nav nav {
+  flex-grow: 1;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.nav-identity {
+  /* Reserve the original sign-in width so the navigation stays centered. */
+  min-width: 164.78px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 13px;
+  color: var(--mist-blue);
+}
+
+.nav-identity span {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--dark-blue);
+  display: grid;
+  place-items: center;
+  color: var(--white);
+  font-weight: 700;
+  font-size: 12px;
+}
+
+.vision-video {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  display: block;
+  background: var(--navy);
+}
+
+[data-page="home"] .vision-video {
+  background: var(--dark-blue);
+  border: 1px solid var(--dark-blue);
+}

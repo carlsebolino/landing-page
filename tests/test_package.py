@@ -1,16 +1,62 @@
 """Exercise packaging offline. The real Linux smoke test runs separately."""
 
+import hashlib
+import os
+import shutil
+import stat
 import subprocess
 import sys
 import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 from unittest.mock import patch
-from zipfile import ZipFile
+from zipfile import ZipFile, ZipInfo
 
 import pytest
 
-from scripts import locks, package
+from scripts import locks, package, pr_guard
+
+# Original export SHA-256 values recorded at the Phase 11A checkpoint.
+ASSETS = {
+    "1197aa7386f769dd5d65cde60d2d165c.woff2": "b10ca5615a33f0168b19609f3197cd9847adaa0529789dc47e51e018902e2c9f",
+    "21fdcc40cb6fbae2e1373f9d412e1264.png": "70761f4b5366178046963d5313ccb7b4fd75e7dfed87e70ca7e9048826119ca6",
+    "4d10165597fe72e8b18aa32992a7cf17.jpg": "5fe1da3610133c6766297d7a3cf063618980e650b0eea903439ce4603512a648",
+    "58483fa866a835a58217263d2c52f290.woff2": "fe057fca44c4bcb11b72649b2f677a9e1685df914eca1abcfedb2d211818ee58",
+    "5dfac36e81cfed0aeea083ebc00c0333.woff2": "91c240b8a4b1f37b367b4faca09f21cbf0328db31375b1ce2f75dbe938752830",
+    "a33530ea165c1c00fb0c5717b8c69318.jpg": "6c49691fccaa4aa14f693a42cb0e17dd11ec0a95c69719e10bd8444833351455",
+    "cf219d2999db756e1013be51cf666643.woff2": "fba23f82076e621e3dfa9080662029789199dccf5ceb3e576e047a967a5ec9c9",
+    "f007c1f4446717e2f16b8ea8d0a77ad7.mp4": "54b62aaa4b36cf4ee317cba329d8384467f9ef33bf3d8ded2de343fc0ad9cb98",
+}
+
+
+@pytest.fixture
+def checkout() -> Iterator[Path]:
+    with tempfile.TemporaryDirectory() as folder, pytest.MonkeyPatch.context() as local:
+        for key in list(os.environ):
+            if key.startswith("GIT_"):
+                local.delenv(key)
+        local.chdir(folder)
+        pr_guard.git("init", "-q")
+        pr_guard.git("config", "core.autocrlf", "false")
+        for name in package.REQUIRED | {"requirements.txt", "locks/linux-runtime.txt"}:
+            dest = Path(name)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(locks.ROOT / name, dest)
+        Path("app/main/extra.py").write_bytes(b"value = 1\n")
+        Path(".gitignore").write_bytes(b"ignored.*\n__pycache__/\n")
+        for extra in (
+            "index.html",
+            "Story.dc.html",
+            "_runtime/react.js",
+            "assets/logo.png",
+            "FrontEnd/README.md",
+            "screenshots/home.png",
+        ):
+            Path(extra).parent.mkdir(exist_ok=True)
+            Path(extra).touch()
+        pr_guard.git("add", ".")
+        local.setattr(locks, "ROOT", Path(folder))
+        yield Path(folder)
 
 
 def fake_install(*args: str) -> None:
@@ -22,12 +68,13 @@ def fake_install(*args: str) -> None:
         info = target / f"{name}-{version}.dist-info"
         info.mkdir(parents=True)
         (info / "METADATA").write_text(f"Name: {name}\nVersion: {version}\n")
+        (info / "RECORD").write_text(f"{info.name}/METADATA,,\n{info.name}/RECORD,,\n")
     (target / "bin").mkdir()
     (target / "bin/gunicorn").write_text("local launcher")
 
 
 @pytest.fixture
-def archive(monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+def archive(checkout: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     monkeypatch.setattr(locks, "pip", fake_install)
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "build" / "sample.zip"
@@ -47,9 +94,14 @@ def test_extracts_only_runtime_and_app_at_zip_root(archive: Path) -> None:
             ".python_packages",
         }
         assert (site / "app/main/routes.py").is_file()
-        assert all(
-            path.suffix == ".py" for path in (site / "app").rglob("*") if path.is_file()
-        )
+        assert (site / "app/main/extra.py").is_file()
+        assert (site / "app/templates/base.html").is_file()
+        assert (site / "app/static/css/site.css").is_file()
+        assert {
+            path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+            for path in (site / "app/static/assets").rglob("*")
+            if path.is_file()
+        } == ASSETS
         assert not (site / package.PACKAGES / "bin").exists()
         assert (site / "build-id.txt").read_text() == "local-7a\n"
 
@@ -103,3 +155,72 @@ def test_rejects_unsupported_build(
         package.main()
     assert error.value.code == 2
     build.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("case", "message"),
+    [
+        ("missing", "Missing required"),
+        ("untracked", "Untracked"),
+        ("ignored", "ignored"),
+        ("unexpected", "Unexpected application"),
+        ("symlink", "regular tracked"),
+        ("modified", "differ from the index"),
+    ],
+)
+def test_bad_input_stops_before_install(
+    checkout: Path, case: str, message: str
+) -> None:
+    name = "app/templates/base.html"
+    if case == "missing":
+        pr_guard.git("rm", "-q", "-f", name)
+    elif case == "untracked":
+        pr_guard.git("rm", "--cached", "-q", "-f", name)
+    elif case == "ignored":
+        Path("app/static/css/ignored.css").touch()
+    elif case == "unexpected":
+        Path("app/static/assets/images/screenshot.png").touch()
+        pr_guard.git("add", "app")
+    elif case == "symlink":
+        oid = pr_guard.git("rev-parse", ":" + name).decode().strip()
+        pr_guard.git("update-index", "--cacheinfo", "120000", oid, name)
+    else:
+        Path(name).write_bytes(b"changed")
+    output = checkout / "bad.zip"
+    with (
+        patch.object(locks, "pip") as install,
+        pytest.raises(SystemExit, match=message),
+    ):
+        package.build(output, "test")
+    install.assert_not_called()
+    assert not output.exists()
+
+
+@pytest.mark.parametrize(
+    "case", ["missing", "changed", "symlink", "duplicate", "extra", "runtime"]
+)
+def test_rejects_invalid_zip_before_extraction(archive: Path, case: str) -> None:
+    path = archive.with_name("invalid.zip")
+    target = "app/static/css/site.css"
+    with ZipFile(archive) as src, ZipFile(path, "x") as dst:
+        for item in src.infolist():
+            if item.filename != target:
+                dst.writestr(item.filename, src.read(item))
+        if case != "missing":
+            info = ZipInfo(target)
+            if case == "symlink":
+                info.external_attr = (stat.S_IFLNK | 0o777) << 16
+            dst.writestr(info, b"changed" if case == "changed" else src.read(target))
+        if case == "duplicate":
+            with pytest.warns(UserWarning, match="Duplicate name"):
+                dst.writestr(target, b"duplicate")
+        if case == "extra":
+            dst.writestr("app/static/_runtime/support.js", b"unexpected")
+        if case == "runtime":
+            dst.writestr(package.PACKAGES.as_posix() + "/extra.py", b"unexpected")
+    with (
+        patch.object(ZipFile, "extractall") as extract,
+        pytest.raises(SystemExit, match="ZIP entry"),
+    ):
+        package.verify(path, "local-7a")
+    extract.assert_not_called()

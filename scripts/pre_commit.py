@@ -1,5 +1,6 @@
 """Check staged blobs without changing the index or the working tree."""
 
+import hashlib
 import json
 import os
 import re
@@ -15,6 +16,9 @@ import yaml  # type: ignore[import-untyped]
 from scripts import secret_scan
 
 MAX_BYTES = 1024 * 1024
+VIDEO_PATH = b"app/static/assets/video/f007c1f4446717e2f16b8ea8d0a77ad7.mp4"
+VIDEO_SIZE = 19_073_708
+VIDEO_SHA256 = "54b62aaa4b36cf4ee317cba329d8384467f9ef33bf3d8ded2de343fc0ad9cb98"
 CONFLICT = re.compile(rb"^[ \t]*(?:<{7,}|={7,}|>{7,}|\|{7,})(?:\s|$)", re.MULTILINE)
 
 
@@ -29,21 +33,32 @@ def git(*args: str) -> bytes:
     return subprocess.check_output([git_path(), *args])  # noqa: S603
 
 
-def copy_blob(process: subprocess.Popen[bytes], oid: bytes, path: Path) -> None:
-    # One request per blob keeps memory bounded even for large changes.
+def copy_blob(
+    process: subprocess.Popen[bytes], oid: bytes, path: Path, *, video: bool
+) -> None:
+    # Reject oversized blobs before Git starts streaming their contents.
     if process.stdin is None or process.stdout is None:
         raise SystemExit("Cannot read staged files.")
-    process.stdin.write(oid + b"\n")
+    process.stdin.write(b"info " + oid + b"\n")
     process.stdin.flush()
     header = process.stdout.readline().split()
     if len(header) != 3 or header[:2] != [oid, b"blob"]:
         raise SystemExit(f"Cannot read staged blob for {path.name}.")
     size = int(header[2])
-    if size > MAX_BYTES:
+    if video:
+        if size != VIDEO_SIZE:
+            raise SystemExit("Unexpected staged video size.")
+    elif size > MAX_BYTES:
         raise SystemExit(f"{path.name} exceeds the 1 MiB limit.")
+    process.stdin.write(b"contents " + oid + b"\n")
+    process.stdin.flush()
+    if process.stdout.readline().split() != header:
+        raise SystemExit(f"Inconsistent staged blob for {path.name}.")
     data = process.stdout.read(size)
     if len(data) != size or process.stdout.read(1) != b"\n":
         raise SystemExit(f"Incomplete staged blob for {path.name}.")
+    if video and hashlib.sha256(data).hexdigest() != VIDEO_SHA256:
+        raise SystemExit("Unexpected staged video SHA-256.")
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("xb") as target:
         target.write(data)
@@ -65,7 +80,7 @@ def snapshot(root: Path) -> list[Path]:
     records = iter(raw.removesuffix(b"\0").split(b"\0"))
     files = []
     with subprocess.Popen(  # noqa: S603
-        [git_path(), "cat-file", "--batch"],
+        [git_path(), "--no-replace-objects", "cat-file", "--batch-command"],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
     ) as process:
@@ -73,11 +88,14 @@ def snapshot(root: Path) -> list[Path]:
             _, mode, _, oid, status = metadata.split()
             if status == b"U":
                 raise SystemExit("Resolve merge conflicts before committing.")
-            if mode == b"160000":  # Submodule reference, no staged file contents.
+            video = name == VIDEO_PATH
+            if video and mode != b"100644":
+                raise SystemExit("Unexpected staged video mode.")
+            if mode == b"160000":
                 continue
             path = root / os.fsdecode(name)
             # Copy link targets as plain bytes. Never follow links into the checkout.
-            copy_blob(process, oid, path)
+            copy_blob(process, oid, path, video=video)
             if mode != b"120000":
                 files.append(path)
     if process.returncode:
