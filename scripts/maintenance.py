@@ -36,6 +36,9 @@ def declarations() -> dict[str, list[str]]:
         [ROOT / "main.py", ROOT / "config.py", *(ROOT / "app").rglob("*.py")]
     )
     dev = imports([*(ROOT / "tests").rglob("*.py"), *(ROOT / "scripts").rglob("*.py")])
+    if "yaml" in dev:
+        dev.remove("yaml")
+        dev.add("pyyaml")
     # CLI tools, the coverage plugin and the WSGI server have no direct Python import.
     tools = {"gunicorn", "djlint", "mypy", "pytest-cov", "ruff", "pip-audit"}
     declared = direct["runtime"] | direct["dev"]

@@ -15,8 +15,10 @@ python scripts/check.py all
 The installer uses the matching Windows or Linux file in [locks](../../locks/).
 The development lock includes the runtime packages. For a runtime-only build, install
 with `python -m scripts.locks install runtime` in a fresh environment. Never install
-development tools in the deployment ZIP. The future pipeline should start from an
-empty environment because pip can reuse already installed versions.
+development tools in the deployment ZIP. Start CI from an empty environment
+because pip can reuse already installed versions. The [dev build](../../pipelines/dev.yml)
+packages the Linux runtime once. [Main](../../pipelines/main.yml) installs validation
+tools separately and retests the pinned ZIP without changing its contents.
 
 The project uses pip's resolver and installation report to keep setup on a single
 package manager. These locks target the tested x64 platforms. A different Python ABI
@@ -48,6 +50,12 @@ accidental drift. Independent review of the files protects against intentional c
 blocks the run unless the exact package, version and advisory have a current exception.
 An unavailable scanner, skipped package or incomplete result also blocks validation.
 
+If the audit is incomplete, check access to PyPI and the installed development
+lock. Retry `python scripts/check.py audit`. Expect a package count for **both**
+sets and exit 0. Rerun `python scripts/check.py all` to confirm the entire sequence.
+Keep the failed attempt and retry in the review record. A successful offline
+install cannot supply current advisory data.
+
 Prefer a reviewed update to a fixed version. If remediation must wait, propose an entry
 in [audit-exceptions.json](../../audit-exceptions.json) with the following fields.
 
@@ -70,8 +78,9 @@ The installer verifies the pinned archive digest before writing the executable i
 virtual environment. Review both OS checksums before changing the version.
 
 The scan covers locally available Git history and a temporary copy of tracked and
-nonignored untracked files. Use a full checkout for complete history. Staged-only
-validation belongs to the hook phase. For a blocked scan, investigate locally with
+nonignored untracked files. Use a full checkout for complete history. The
+[pre-commit hook](setup.md#enable-pre-commit-checks) scans staged files separately.
+For a blocked scan, investigate locally with
 Gitleaks redaction enabled. Keep values out of tickets and logs. Rotate exposed credentials
 through the responsible owner. Test with synthetic markers only.
 

@@ -1,0 +1,94 @@
+"""Check the runbook's offline approval example and controlled drift."""
+
+import json
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+import pytest
+
+from scripts import production_checks
+from scripts.check import ROOT
+
+GUID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+TEXT = (ROOT / "docs/operations/release-runbook.md").read_text(encoding="utf-8")
+EXAMPLE = (
+    TEXT.split("#### Configure independent approval (9C)")[1]
+    .split("```json\n")[1]
+    .split("```")[0]
+)
+
+
+def test_review_cli() -> None:
+    with tempfile.TemporaryDirectory() as directory:
+        check_cli(Path(directory) / "review.json")
+
+
+def check_cli(path: Path) -> None:
+    for content, expected in [
+        (EXAMPLE, 0),
+        (EXAMPLE.replace(GUID, "private"), 2),
+        (
+            EXAMPLE.replace(
+                '"selfApproval": false', '"selfApproval": true, "selfApproval": false'
+            ),
+            2,
+        ),
+    ]:
+        path.write_text(content)
+        result = subprocess.run(  # noqa: S603
+            [
+                sys.executable,
+                "-m",
+                "scripts.production_checks",
+                str(path),
+                "--definition",
+                "8",
+                "--environment",
+                "5",
+                "--approvers",
+                GUID,
+                "--reservation-seconds",
+                "3600",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        assert result.returncode == expected
+        assert "private" not in result.stdout + result.stderr
+        if not expected:
+            assert "Offline" in result.stdout
+
+
+@pytest.mark.parametrize("resource", ["production", "thread-production"])
+@pytest.mark.parametrize(
+    "key,value",
+    [
+        ("allowedPipelines", [8, 9]),
+        ("openAccess", True),
+        ("branch", "refs/heads/dev"),
+        ("requireProtected", False),
+        ("allowUnknownProtection", True),
+        ("approverGroup", "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"),
+        ("selfApproval", True),
+        ("timeoutMinutes", 60),
+        ("timeoutMinutes", 0),
+        ("timeoutMinutes", True),
+        ("exclusiveLock", False),
+        ("environmentId", 6),
+    ],
+)
+def test_reject_unsafe_permissions(resource: str, key: str, value: object) -> None:
+    record = json.loads(EXAMPLE)
+    record[resource][key] = value
+    with pytest.raises(ValueError):
+        production_checks.check(
+            record,
+            definition=8,
+            environment=5,
+            approvers=GUID,
+            reservation_seconds=3600,
+        )

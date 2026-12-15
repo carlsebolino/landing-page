@@ -1,0 +1,61 @@
+# Dedicated definition for protected dev. Never use it as a PR policy build.
+trigger:
+  batch: false
+  branches:
+    include:
+      - dev
+pr: none
+
+pool:
+  vmImage: ubuntu-24.04
+
+jobs:
+  - job: BuildDev
+    condition: |
+      and(succeeded(),
+          eq(variables['Build.SourceBranch'], 'refs/heads/dev'),
+          eq(variables['Build.Reason'], 'IndividualCI'),
+          eq(variables['System.DefinitionId'], variables['DEV_DEFINITION_ID']))
+    steps:
+      - checkout: self
+        clean: true
+        fetchDepth: 0
+        persistCredentials: false
+        submodules: false
+
+      - task: UsePythonVersion@0
+        inputs:
+          versionSpec: '3.12'
+          architecture: x64
+
+      - bash: python -B -m scripts.dev_build authorize
+        displayName: Confirm the completed dev PR and exact checkout
+        env:
+          SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+        target:
+          commands: restricted
+          settableVariables: none
+
+      - bash: |
+          set -euo pipefail
+          python -m venv "$AGENT_TEMPDIRECTORY/dev-venv"
+          py="$AGENT_TEMPDIRECTORY/dev-venv/bin/python"
+          "$py" -m scripts.locks install dev
+          "$py" -m scripts.secret_scan install
+          "$py" -m scripts.dev_build assemble
+        displayName: Run shared checks, build once, scan and start the Linux ZIP
+        target:
+          commands: restricted
+          settableVariables: none
+
+      - task: PublishPipelineArtifact@1
+        displayName: Publish the verified dev candidate
+        condition: |
+          and(succeeded(), eq(variables['Agent.JobStatus'], 'Succeeded'),
+              eq(variables['Build.SourceBranch'], 'refs/heads/dev'),
+              eq(variables['Build.Reason'], 'IndividualCI'),
+              eq(variables['System.DefinitionId'], variables['DEV_DEFINITION_ID']))
+        inputs:
+          targetPath: '$(Build.ArtifactStagingDirectory)/candidate'
+          artifact: dev-candidate
+          publishLocation: pipeline

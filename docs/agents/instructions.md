@@ -1,7 +1,7 @@
 # The Thread to Knowledge
 
 Read the [application structure](../application/architecture.md) and
-[Windows setup](../development/setup.md) before editing. Inspect `git status` and preserve user work.
+[development setup](../development/setup.md) before editing. Inspect `git status` and preserve user work.
 
 ## Project scope
 
@@ -31,6 +31,10 @@ the checks on `main` and verify the staged build before independent production a
 slot swap. Never rebuild for promotion. Hold one shared exclusive lock from staging deployment
 through review, approval, swap, verification and any recovery.
 
-The local starter pipelines were removed. The [release safeguards](../operations/release-runbook.md)
-remain requirements for any future deployment work. Changes to governance or enforcement
-require maintainer review. Do not claim that remote policies or releases have been verified.
+The definitions in `pipelines/` implement the [release safeguards](../operations/release-runbook.md)
+for local review. Keep the protected coordinator, external approval configuration and
+independent policy guards outside contributor control. Changes to governance or enforcement
+require maintainer review. Record local and server results separately in the
+[acceptance record](../operations/acceptance.md#acceptance-criteria-in-original-order).
+Keep the original scenario numbers and wording. Require independent evidence
+from the target environment before reporting enforcement.

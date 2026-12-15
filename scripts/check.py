@@ -18,8 +18,19 @@ CHECKS = {
     "secrets": ("scripts.secret_scan", "source"),
     "maintenance": ("scripts.maintenance",),
     "test": ("pytest",),
-    "coverage": ("pytest", "--cov", "--cov-report=term-missing", "--cov-report=xml"),
+    "coverage": ("pytest", "--cov", "--cov-report=term-missing"),
 }
+# Coverage includes the test suite. Runtime includes isolated startup.
+ALL_CHECKS = (
+    "format",
+    "lint",
+    "types",
+    "dependencies",
+    "secrets",
+    "audit",
+    "coverage",
+    "runtime",
+)
 
 
 def run(*args: str, python: str = sys.executable, cwd: Path = ROOT) -> None:
@@ -68,24 +79,15 @@ def main() -> None:
         default="all",
     )
     requested = parser.parse_args().check
-    # Coverage already runs the entire test suite.
-    checks = (
-        "format",
-        "lint",
-        "types",
-        "dependencies",
-        "secrets",
-        "audit",
-        "coverage",
-        "runtime",
-    )
-    selected = checks if requested == "all" else (requested,)
+    selected = ALL_CHECKS if requested == "all" else (requested,)
     for name in selected:
         print(f"Checking {name}...", flush=True)
         if name == "runtime":
             check_runtime()
         elif name == "startup":
             check_startup(sys.executable, ROOT)
+        elif name == "coverage":
+            run(*CHECKS[name], "--cov-report=xml")
         else:
             run(*CHECKS[name])
 
