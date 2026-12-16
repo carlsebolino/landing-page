@@ -1,0 +1,35 @@
+# Register only after the isolated slot and protected coordinator are approved.
+trigger: none
+pr: none
+
+jobs:
+  - deployment: StageDev
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/dev'), eq(variables['Build.Reason'], 'Manual'))
+    pool: thread-release
+    environment: staging
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+            - checkout: none
+            - download: none
+            - template: download.yml
+            - task: AzureCLI@2
+              displayName: Reserve staging, deploy the pinned ZIP and probe both slots
+              inputs:
+                azureSubscription: thread-staging
+                scriptType: bash
+                scriptLocation: inlineScript
+                workingDirectory: /opt/thread-release
+                inlineScript: .venv/bin/python -B -m scripts.release stage
+              env:
+                SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+              target:
+                commands: restricted
+                settableVariables: none
+            - task: PublishPipelineArtifact@1
+              displayName: Publish redacted staging checks
+              condition: succeededOrFailed()
+              inputs:
+                targetPath: $(Agent.TempDirectory)/staging-smoke.json
+                artifact: staging-smoke

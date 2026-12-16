@@ -1,0 +1,156 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Flask: Set Up Project",
+      "detail": "Create or reuse .venv and install the development requirements.",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "$ErrorActionPreference = 'Stop';",
+        "if (-not (Test-Path -LiteralPath .venv\\Scripts\\python.exe -PathType Leaf)) {",
+        "  python -m venv .venv;",
+        "  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }",
+        "};",
+        ".\\.venv\\Scripts\\python.exe -m scripts.locks install dev;",
+        "if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE };",
+        ".\\.venv\\Scripts\\python.exe -m scripts.secret_scan install;",
+        "if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE };",
+        "Write-Host 'Setup complete. Choose Terminal > Run Task > Flask: Run.'"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Flask: Run",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "args": ["-m", "flask", "run", "--debug"],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Quality: Check All",
+      "detail": "Check formatting, lint, types, locks, secrets, vulnerabilities, coverage and a clean runtime install.",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "args": ["scripts/check.py", "all"],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "mypy: Check Types",
+      "detail": "Check Python types in the application and tests using pyproject.toml.",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "args": ["-m", "mypy"],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Ruff: Lint",
+      "detail": "Report lint issues without changing files.",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "args": ["-m", "ruff", "check", "."],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Ruff: Check Formatting",
+      "detail": "List files that need formatting without changing them.",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "args": ["-m", "ruff", "format", "--check", "."],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Ruff: Fix Lint Issues",
+      "detail": "Apply safe fixes, including import sorting, and report remaining issues.",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "args": ["-m", "ruff", "check", "--fix", "."],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Ruff: Format",
+      "detail": "Write formatting changes to files across the project.",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "args": ["-m", "ruff", "format", "."],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Ruff: Apply Safe Fixes",
+      "hide": true,
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "args": ["-m", "ruff", "check", "--fix-only", "."],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Ruff: Fix and Format",
+      "detail": "Apply safe fixes, format Python files, then report remaining lint issues.",
+      "dependsOrder": "sequence",
+      "dependsOn": ["Ruff: Apply Safe Fixes", "Ruff: Format", "Ruff: Lint"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Jinja: Format and Lint",
+      "detail": "Format Jinja templates under app/ and report remaining lint issues.",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "$ErrorActionPreference = 'Stop';",
+        "$templates = @(Get-ChildItem -LiteralPath app -Recurse -File | Where-Object {",
+        "  $_.Extension -in '.jinja', '.jinja2', '.j2' -or ($_.Extension -eq '.html' -and $_.FullName -like '*\\templates\\*')",
+        "} | Select-Object -ExpandProperty FullName);",
+        "if (-not $templates) { Write-Host 'No Jinja templates found under app/.'; exit 0 };",
+        ".\\.venv\\Scripts\\python.exe -m djlint --reformat @templates;",
+        "if ($LASTEXITCODE -notin 0, 1) { exit $LASTEXITCODE };",
+        ".\\.venv\\Scripts\\python.exe -m djlint --check --lint @templates;",
+        "exit $LASTEXITCODE"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    }
+  ]
+}

@@ -15,7 +15,6 @@ downloads/
 eggs/
 .eggs/
 lib/
-!/pipelines/scripts/lib/
 lib64/
 parts/
 sdist/
@@ -224,15 +223,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
-
-# Node.js and frontend build output
-node_modules/
-dist/
-coverage/
-playwright-report/
-test-results/
-.vite/
-.husky/_/
 
 # Local editor and operating-system files
 .DS_Store

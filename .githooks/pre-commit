@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+
+for python in .venv/Scripts/python.exe .venv/bin/python; do
+    if [ -x "$python" ]; then
+        exec "$python" -m scripts.pre_commit
+    fi
+done
+
+echo "Missing project Python. Run Flask: Set Up Project before committing." >&2
+exit 1

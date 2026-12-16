@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}Contribute · {{ super() }}{% endblock %}
+{% block content %}
+  <main data-page="contribute" class="companion">
+    <header class="contribute-intro">
+      <div class="wrap stack">
+        <div class="eyebrow">CONTRIBUTE</div>
+        <h1>Bring a question to the thread</h1>
+        <p class="lead">
+          Ideas, use cases and PoV proposals from anyone at Grundfos.
+          This preview shows how to share a question with the GT&amp;I data strategy team.
+        </p>
+      </div>
+    </header>
+    <div class="wrap stack contribute">
+      <div class="row">
+        <div class="stack preview"
+             role="group"
+             aria-describedby="preview-note"
+             aria-label="Contribution preview">
+          <fieldset>
+            <legend>What are you sharing?</legend>
+            <div class="row choices">
+              {% for key, label in choices.items() %}
+                <a data-choice
+                   href="{{ url_for('main.contribute', type=key) }}"
+                   {% if current == label %}aria-current="true"{% endif %}>{{ label }}</a>
+              {% endfor %}
+            </div>
+          </fieldset>
+          <label class="stack">
+            Title
+            <input type="text"
+                   autocomplete="off"
+                   placeholder="e.g. Link field failures back to production batches">
+          </label>
+          <label class="stack">
+            Your domain
+            <select autocomplete="off">
+              {% for domain in domains %}<option>{{ domain.name }}</option>{% endfor %}
+              <option>Other</option>
+            </select>
+          </label>
+          <label class="stack">
+            Which question would this answer?
+            <textarea rows="3"
+                      autocomplete="off"
+                      placeholder="The question you can't answer today"></textarea>
+          </label>
+          <label class="stack">
+            What would change if you could answer it?
+            <textarea rows="3"
+                      autocomplete="off"
+                      placeholder="A decision, a saving, a risk avoided"></textarea>
+          </label>
+          <div class="row send">
+            <span id="preview-note">Preview only · Nothing is saved or sent.</span>
+            <button type="button" disabled>Send to the team</button>
+          </div>
+        </div>
+        <aside class="stack">
+          <h2>What happens next</h2>
+          {% for heading, detail in steps %}
+            <div class="review-step">
+              <span>{{ loop.index }}</span>
+              <div class="stack">
+                <strong>{{ heading }}</strong>
+                <span>{{ detail }}</span>
+              </div>
+            </div>
+          {% endfor %}
+          <div class="note">
+            <strong>Coming later:</strong> a page of your own for your domain, edited by your
+            team and reviewed by ours.
+          </div>
+        </aside>
+      </div>
+      <section>
+        <h2>Recently submitted · Examples</h2>
+        <div class="recent">
+          {% for kind, state, domain in examples %}
+            <div class="stack">
+              <div class="card-meta">
+                <span>{{ kind }}</span><span>{{ state }}</span>
+              </div>
+              <strong>[Submission title]</strong>
+              <span>{{ domain }} · [date]</span>
+            </div>
+          {% endfor %}
+        </div>
+      </section>
+    </div>
+  </main>
+{% endblock %}

@@ -1,0 +1,41 @@
+[tool.ruff]
+target-version = "py312"
+line-length = 88
+
+[tool.ruff.lint]
+extend-select = ["E4", "E7", "E9", "F", "I", "B", "UP", "C901", "S"]
+
+[tool.ruff.lint.isort]
+# The staged hook checks a partial tree where unchanged modules may be absent.
+known-first-party = ["app", "config", "main", "scripts", "tests"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.per-file-ignores]
+# Pytest rewrites test assertions to show detailed failure information.
+"tests/test_*.py" = ["S101"]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["app", "config.py", "main.py", "scripts", "tests"]
+strict = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "--strict-config --strict-markers"
+
+[tool.coverage.run]
+branch = true
+source = ["."]
+omit = [".venv/*", "scripts/*", "tests/*"]
+
+[tool.coverage.report]
+precision = 2
+fail_under = 90
+
+[tool.djlint]
+profile = "jinja"
+indent = 2
+max_line_length = 88

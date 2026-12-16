@@ -1,8 +1,9 @@
 {
   "recommendations": [
-    "dbaeumer.vscode-eslint",
-    "editorconfig.editorconfig",
-    "esbenp.prettier-vscode",
-    "stylelint.vscode-stylelint"
+    "ms-python.python",
+    "ms-python.debugpy",
+    "charliermarsh.ruff",
+    "wholroyd.jinja",
+    "monosans.djlint"
   ]
 }

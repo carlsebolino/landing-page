@@ -1,0 +1,16 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Flask: Debug",
+      "type": "debugpy",
+      "request": "launch",
+      "python": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "module": "flask",
+      "cwd": "${workspaceFolder}",
+      "envFile": "${workspaceFolder}/.flaskenv",
+      "args": ["run", "--debug", "--no-debugger", "--no-reload"],
+      "console": "integratedTerminal"
+    }
+  ]
+}

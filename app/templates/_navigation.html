@@ -1,0 +1,20 @@
+{% set links = [('main.index', 'Home'), ('main.story', 'The story'), ('main.voices', 'Domain voices'), ('main.progress', 'Progress'), ('main.contribute', 'Contribute')] %}
+<header class="nav">
+  <div class="nav-inner">
+    <a class="nav-brand" href="{{ url_for('main.index') }}">
+      <img src="{{ url_for('static', filename='assets/images/21fdcc40cb6fbae2e1373f9d412e1264.png') }}"
+           alt="Grundfos">
+      <span>Data strategy</span>
+    </a>
+    <nav aria-label="Main">
+      {% for endpoint, label in links %}
+        <a href="{{ url_for(endpoint) }}"
+           {% if request.endpoint == endpoint %}aria-current="page"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </nav>
+    <div class="nav-identity">
+      <span aria-hidden="true">—</span>
+      Entra ID not connected
+    </div>
+  </div>
+</header>

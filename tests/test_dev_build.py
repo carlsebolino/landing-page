@@ -1,0 +1,319 @@
+"""Rehearse dev CI with synthetic Azure data and disposable staging directories."""
+
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from collections.abc import Iterator
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+import yaml  # type: ignore[import-untyped]
+
+from scripts import artifact, locks, package, pr_guard, validate_main_pr
+from scripts import dev_build as ci
+
+PROJECT = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+REPO = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+AUTHOR = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+REVIEWER = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+SHA = "a" * 40
+ENV = {
+    "VALIDATOR_PROJECT_ID": PROJECT,
+    "SYSTEM_TEAMPROJECTID": PROJECT,
+    "VALIDATOR_REPOSITORY_ID": REPO,
+    "BUILD_REPOSITORY_ID": REPO,
+    "VALIDATOR_ORGANIZATION": "example",
+    "BUILD_REPOSITORY_PROVIDER": "TfsGit",
+    "BUILD_SOURCEBRANCH": "refs/heads/dev",
+    "BUILD_SOURCEVERSION": SHA,
+    "BUILD_REASON": "IndividualCI",
+    "BUILD_BUILDID": "71",
+    "SYSTEM_DEFINITIONID": "9",
+    "DEV_DEFINITION_ID": "9",
+    "SYSTEM_JOBATTEMPT": "1",
+    "SYSTEM_STAGEATTEMPT": "1",
+}
+PR: dict[str, object] = {
+    "pullRequestId": 42,
+    "repository": {"id": REPO},
+    "status": "completed",
+    "mergeStatus": "succeeded",
+    "targetRefName": "refs/heads/dev",
+    "lastMergeCommit": {"commitId": SHA},
+    "completionOptions": {"mergeStrategy": "squash", "bypassPolicy": False},
+    "createdBy": {"id": AUTHOR},
+    "reviewers": [{"id": REVIEWER, "vote": 10}],
+}
+
+
+def test_dev_pipeline() -> None:
+    pipeline = yaml.safe_load((locks.ROOT / "pipelines/dev.yml").read_text())
+    assert pipeline["trigger"] == {"batch": False, "branches": {"include": ["dev"]}}
+    assert pipeline["pr"] == "none"
+    (job,) = pipeline["jobs"]
+    checkout, python, authorize, build, publish = job["steps"]
+    assert checkout["clean"] and checkout["fetchDepth"] == 0
+    assert not checkout["persistCredentials"]
+    assert python["inputs"]["versionSpec"] == "3.12"
+    assert authorize["env"] == {"SYSTEM_ACCESSTOKEN": "$(System.AccessToken)"}
+    assert "scripts.dev_build authorize" in authorize["bash"]
+    assert "env" not in build and "set -euo pipefail" in build["bash"]
+    assert "scripts.locks install dev" in build["bash"]
+    assert "scripts.secret_scan install" in build["bash"]
+    assert build["bash"].count("scripts.dev_build assemble") == 1
+    for step in (authorize, build):
+        assert step["target"] == {"commands": "restricted", "settableVariables": "none"}
+        assert not step.get("continueOnError")
+    assert publish["task"] == "PublishPipelineArtifact@1"
+    assert (
+        publish["inputs"]["targetPath"] == "$(Build.ArtifactStagingDirectory)/candidate"
+    )
+    assert "eq(variables['Agent.JobStatus'], 'Succeeded')" in publish["condition"]
+    for condition in (job["condition"], publish["condition"]):
+        assert "succeeded()" in condition
+        assert "eq(variables['Build.SourceBranch'], 'refs/heads/dev')" in condition
+        assert "eq(variables['Build.Reason'], 'IndividualCI')" in condition
+        assert (
+            "eq(variables['System.DefinitionId'], variables['DEV_DEFINITION_ID'])"
+            in condition
+        )
+
+
+def test_pinned_checkout(monkeypatch: pytest.MonkeyPatch) -> None:
+    for key in list(os.environ):
+        if key.startswith("GIT_"):
+            monkeypatch.delenv(key)
+    git = pr_guard.git
+    with tempfile.TemporaryDirectory() as directory, monkeypatch.context() as local:
+        local.chdir(directory)
+        git("init", "-q", "-b", "dev")
+        git("config", "user.name", "Build fixture")
+        git("config", "user.email", "fixture@example.invalid")
+        Path(".gitignore").write_text("ignored.*\n__pycache__/\n")
+        for name in package.REQUIRED:
+            path = Path(name)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"fixture\n")
+        git("add", ".")
+        tree = git("write-tree").decode().strip()
+        sha = git("commit-tree", tree, "-m", "fixture").decode().strip()
+        git("update-ref", "HEAD", sha)
+        local.setenv("VALIDATOR_CONTROLS_SHA256", pr_guard.fingerprint())
+        ci.check_checkout(sha)
+        with pytest.raises(SystemExit):
+            ci.check_checkout(SHA)
+        with (
+            patch.dict(os.environ, {"VALIDATOR_CONTROLS_SHA256": "bad"}),
+            pytest.raises(SystemExit),
+        ):
+            ci.check_checkout(sha)
+        Path("app/main/__pycache__").mkdir()
+        Path("app/main/__pycache__/routes.pyc").touch()
+        ci.check_checkout(sha)
+        for extra in (
+            "app/main/ignored.py",
+            "app/templates/ignored.html",
+            "app/static/css/ignored.css",
+            "app/static/assets/images/ignored.png",
+            "app/static/assets/video/ignored.mp4",
+            "app/static/css/untracked.css",
+        ):
+            Path(extra).touch()
+            with pytest.raises(SystemExit):
+                ci.check_checkout(sha)
+            Path(extra).unlink()
+        Path("main.py").write_text("value = 3\n")
+        with pytest.raises(SystemExit):
+            ci.check_checkout(sha)
+        Path("main.py").write_bytes(b"fixture\n")
+        # A clean commit and matching fingerprint cannot excuse a missing asset.
+        git("rm", "-q", "app/static/css/site.css")
+        tree = git("write-tree").decode().strip()
+        missing = git("commit-tree", tree, "-m", "missing").decode().strip()
+        git("update-ref", "HEAD", missing)
+        with pytest.raises(SystemExit, match="Missing required"):
+            ci.check_checkout(missing)
+
+
+@pytest.fixture
+def staging(monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+    monkeypatch.delenv("SYSTEM_PULLREQUEST_PULLREQUESTID", raising=False)
+    monkeypatch.delenv("SYSTEM_ACCESSTOKEN", raising=False)
+    for key, value in ENV.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.setattr(locks, "system", lambda: "linux")
+    with tempfile.TemporaryDirectory() as folder, patch.object(ci, "check_checkout"):
+        monkeypatch.setenv("BUILD_ARTIFACTSTAGINGDIRECTORY", folder)
+        yield Path(folder)
+
+
+def authorize(pr: dict[str, object], matches: int = 1, status: int = 200) -> None:
+    with (
+        patch.dict(os.environ, {"SYSTEM_ACCESSTOKEN": "fixture"}),
+        patch.object(sys, "argv", ["dev_build", "authorize"]),
+        patch.object(ci, "HTTPSConnection") as connect,
+        patch.object(validate_main_pr, "lookup", return_value=pr) as lookup,
+    ):
+        response = connect.return_value.getresponse.return_value
+        response.status = status
+        response.read.return_value = json.dumps(
+            {"results": [{SHA: [{"pullRequestId": 42}] * matches}]}
+        ).encode()
+        ci.main()
+        base = f"/example/{PROJECT}/_apis/git/repositories/{REPO}"
+        request = connect.return_value.request.call_args
+        assert request.args == ("POST", f"{base}/pullrequestquery?api-version=7.1")
+        assert json.loads(request.kwargs["body"]) == {
+            "queries": [{"type": "lastMergeCommit", "items": [SHA]}]
+        }
+        lookup.assert_called_once_with(
+            f"{base}/pullrequests/42?api-version=7.1", "fixture"
+        )
+
+
+@pytest.mark.parametrize(
+    "key,value",
+    [
+        ("BUILD_REASON", "PullRequest"),
+        ("BUILD_REASON", "Manual"),
+        ("BUILD_SOURCEBRANCH", "refs/heads/main"),
+        ("BUILD_SOURCEBRANCH", "refs/pull/42/merge"),
+        ("BUILD_REPOSITORY_PROVIDER", "GitHub"),
+        ("SYSTEM_PULLREQUEST_PULLREQUESTID", "42"),
+        ("SYSTEM_TEAMPROJECTID", REPO),
+        ("BUILD_REPOSITORY_ID", PROJECT),
+        ("SYSTEM_DEFINITIONID", "12"),
+        ("BUILD_SOURCEVERSION", "0" * 40),
+        ("SYSTEM_JOBATTEMPT", "2"),
+        ("SYSTEM_STAGEATTEMPT", "2"),
+    ],
+)
+def test_untrusted_build_rejected(staging: Path, key: str, value: str) -> None:
+    with patch.dict(os.environ, {key: value}), patch.object(ci, "authorize") as guard:
+        with pytest.raises(SystemExit):
+            authorize(PR)
+        guard.assert_not_called()
+    assert not list(staging.iterdir())
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"pullRequestId": 43},
+        {"targetRefName": "refs/heads/main"},
+        {"repository": {"id": PROJECT}},
+        {"forkSource": {}},
+        {"status": "active"},
+        {"mergeStatus": "failed"},
+        {"lastMergeCommit": {"commitId": "b" * 40}},
+        {"completionOptions": {"bypassPolicy": True}},
+        {"reviewers": []},
+        {"reviewers": [{"id": AUTHOR, "vote": 10}]},
+        {"reviewers": [{"id": REVIEWER, "vote": 10, "isContainer": True}]},
+        {"reviewers": [{"id": REVIEWER, "vote": 10}, {"id": AUTHOR, "vote": -5}]},
+    ],
+)
+def test_unapproved_commit_rejected(staging: Path, change: dict[str, object]) -> None:
+    with pytest.raises(SystemExit):
+        authorize(PR | change)
+    assert not list(staging.iterdir())
+
+
+@pytest.mark.parametrize("matches,status", [(0, 200), (2, 200), (1, 403)])
+def test_no_unique_completed_pr(staging: Path, matches: int, status: int) -> None:
+    with pytest.raises(SystemExit):
+        authorize(PR, matches, status)
+    assert not list(staging.iterdir())
+
+
+@pytest.mark.parametrize(
+    "failure", ["", "checks", "build", "scan", "startup", "mutated", "stale"]
+)
+def test_publish_only_verified_zip(staging: Path, failure: str) -> None:
+    authorize(PR)
+    candidate = staging / "candidate"
+    if failure == "stale":
+        (staging / "approved-dev").write_text("70 " + SHA)
+    events: list[str] = []
+
+    def step(name: str) -> None:
+        assert not candidate.exists()
+        events.append(name)
+        if failure == name:
+            raise SystemExit(1)
+
+    def checks_run(command: list[str], *, check: bool) -> None:
+        step("checks")
+        assert check
+        assert command[:3] == [sys.executable, "-m", "scripts.pr_checks"]
+        output = Path(command[3])
+        output.mkdir()
+        (output / "tests.xml").write_text("<testsuite/>")
+        (output / "summary.md").write_text("Passed")
+
+    def build(path: Path, run: str) -> None:
+        step("build")
+        assert run == "71"
+        path.write_bytes(b"fixture")
+
+    def scan(path: Path, run: str, report: Path) -> None:
+        step("scan")
+        assert path.read_bytes() == b"fixture" and run == "71"
+        report.write_text(
+            json.dumps(
+                {
+                    "metadata": {
+                        "component": {
+                            "name": "release.zip",
+                            "version": run,
+                            "hashes": [
+                                {
+                                    "alg": "SHA-256",
+                                    "content": hashlib.sha256(
+                                        path.read_bytes()
+                                    ).hexdigest(),
+                                }
+                            ],
+                        }
+                    }
+                }
+            )
+        )
+
+    def verify(path: Path, run: str) -> None:
+        step("startup")
+        assert path.read_bytes() == b"fixture" and run == "71"
+        if failure == "mutated":
+            path.write_bytes(b"changed")
+
+    with (
+        patch.object(sys, "argv", ["dev_build", "assemble"]),
+        patch.object(subprocess, "run", side_effect=checks_run) as checks,
+        patch.object(pr_guard, "git", return_value=b"b" * 40),
+        patch.object(package, "build", side_effect=build),
+        patch.object(artifact, "inspect_zip", side_effect=scan),
+        patch.object(package, "verify", side_effect=verify),
+    ):
+        if failure:
+            with pytest.raises(SystemExit):
+                ci.main()
+            assert not candidate.exists()
+            assert ("build" in events) == (failure not in {"checks", "stale"})
+            return
+        ci.main()
+        with pytest.raises(SystemExit):
+            ci.main()
+        checks.assert_called_once()
+    assert events == ["checks", "build", "scan", "startup"]
+    assert {item.name for item in candidate.iterdir()} == {
+        "release.zip",
+        "runtime.cdx.json",
+        "tests.xml",
+        "summary.md",
+        "manifest.json",
+    }
+    assert (candidate / "release.zip").read_bytes() == b"fixture"

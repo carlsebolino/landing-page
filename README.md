@@ -1,126 +1,99 @@
-# Enterprise Frontend Starter
+# The Thread to Knowledge
 
-A bare, accessible front page with shared development tooling and Azure release automation. Teams
-add their own approved features on this foundation.
+A Flask application for CPython 3.12 x64 on Windows and Linux.
+[`main.py`](main.py) exposes `main:app`. A local `GET /` renders the Home page
+as HTML. Expect HTTP 503 from `/healthz` until
+the Linux package supplies its build marker.
 
-## Technology and hosting
+## Start locally
 
-- Semantic HTML, modular CSS, and strict vanilla TypeScript
-- Vite 8 with Node.js 26.13 LTS and npm 12.2
-- Vitest for unit and pipeline-script tests; Playwright and axe-core for browser/accessibility tests
-- Windows Azure App Service with IIS serving the static build
-- Azure Repos and two Azure Pipelines definitions for protected dev-to-main promotion
+In VS Code, choose **Terminal → Run Task… → Flask: Set Up Project** once, then
+**Terminal → Run Task… → Flask: Run**. Open [the app](http://127.0.0.1:5173/).
+For terminal setup, use [PowerShell](docs/development/setup.md#optional-powershell-setup-and-launch)
+or [Bash](docs/development/setup.md#linux-setup). Before review run
+`.\.venv\Scripts\python.exe scripts/check.py all` on Windows or
+`.venv/bin/python scripts/check.py all` on Linux. The audit needs PyPI access.
 
-There is no frontend framework, backend, database, runtime Node server, proxy, or browser-side
-access control. Production access policy is intentionally unresolved; an administrator must choose
-and configure the appropriate App Service Authentication/Entra ID policy before activation.
+With the project environment active, run `python -m flask run` from the
+repository root. Stop it with **Ctrl+C** before running checks.
 
-## Local setup
+## Explore the site
 
-Prerequisites:
+| Screen | Example link | Selections, default first |
+| --- | --- | --- |
+| Home | [/](http://127.0.0.1:5173/) | Links to all four sections |
+| The story | [/story?chapter=1](http://127.0.0.1:5173/story?chapter=1) | `1`, `2`, `3`, `4` |
+| Domain voices | [/voices?domain=finance](http://127.0.0.1:5173/voices?domain=finance) | `finance`, `manufacturing`, `customer`, `lab-verification` |
+| Progress | [/progress?view=pipeline](http://127.0.0.1:5173/progress?view=pipeline) | `workstreams`, `pipeline` |
+| Contribute | [/contribute?type=idea](http://127.0.0.1:5173/contribute?type=idea) | `idea`, `pov`, `suggestion` |
 
-- Node.js `26.13.0` (see `.nvmrc`)
-- npm `12.2.3` (declared in `packageManager`)
+Only chapter 1 has video. The interviews are pending and the progress figures
+are examples. Contribute previews the fields for each choice. Sending is
+disabled. The application has no login and saves or emails nothing.
 
-```sh
-nvm use
-npm ci
-npx playwright install chromium
-npm run dev
-```
+Edit [shared content](app/main/content.py) and [Jinja templates](app/templates/).
+Flask serves [site.css](app/static/css/site.css), [site.js](app/static/js/site.js)
+and eight original assets from [app/static/assets/](app/static/assets/).
+The four fonts, logo, two posters and shared MP4 live in `fonts/`, `images/`
+and `video/`. Anyone with site access can request those files directly.
+Keep the site internal pending [audience and media review](docs/operations/slot-preparation.md#confirm-the-internal-audience).
 
-Vite prints the local development URL, normally `http://localhost:5173`.
+The original design export, when present, is reference material. Its five
+HTML files, `FrontEnd/`, root `assets/` and `_runtime/` stay outside the ZIP.
+Use Flask for local viewing. No frontend build or export scripts are needed.
 
-## Preview the production build
+## Develop and review
 
-```sh
-npm run build
-npm run preview
-```
+**Follow the [required folder structure](docs/application/architecture.md#required-folder-structure).**
+Check each destination before adding, moving or renaming a file. Keep
+application code, tests, tooling, pipelines and documentation in their
+designated folders. Fix misplaced files in your change before review.
 
-Open the URL Vite prints, normally `http://localhost:4173`, to test the built files in `dist/`.
-`npm run test:e2e` builds the app and starts its own preview server. Use the App Service staging
-slot to verify IIS headers, caching, and authentication.
+**Document every new feature in the same PR.** Create a guide in
+`docs/features/` using the [feature template and index](docs/features/README.md).
+Review documentation on every change and update affected guides, examples
+and links before requesting review.
 
-## Commands
+Start with the [test guide](docs/development/testing.md) to choose a focused
+command and see what each module verifies. Use the
+[maintainer guide](docs/maintainers.md) for review and handoff, or
+[AGENTS.md](AGENTS.md) for coding agents.
 
-| Command                 | Purpose                                                |
-| ----------------------- | ------------------------------------------------------ |
-| `npm run dev`           | Start the local Vite development server                |
-| `npm run format`        | Apply Prettier formatting                              |
-| `npm run format:check`  | Verify formatting without changing files               |
-| `npm run lint`          | Run ESLint and Stylelint with zero warnings            |
-| `npm run lint:fix`      | Apply safe ESLint and Stylelint fixes                  |
-| `npm run typecheck`     | Run strict TypeScript checks without emitting          |
-| `npm run test`          | Run deterministic unit and pipeline-script tests       |
-| `npm run test:coverage` | Run tests with enforced core-logic coverage            |
-| `npm run test:e2e`      | Build, serve, and test production output in Chromium   |
-| `npm run test:e2e:ci`   | Serve and test the existing production build           |
-| `npm run build`         | Produce the static `dist/` package                     |
-| `npm run preview`       | Serve the existing production build locally            |
-| `npm run check`         | Run formatting, lint, types, coverage, and build gates |
+In the team space, see [developer onboarding](https://chatgpt.com/space/page_ca04feff83a88191858c0eb59c94127f)
+and [Flask tests explained](https://chatgpt.com/space/page_aff4ad7d9480819196d360c907fb04fc).
 
-Run `npm run check` followed by `npm run test:e2e:ci` before opening a pull request. Automated axe
-checks do not replace the manual accessibility review in
-[docs/accessibility.md](docs/accessibility.md).
+| Task | Repository guide |
+| --- | --- |
+| Reproduce a failed check or understand the eight checks run before review | [Quality checks](docs/development/quality-checks.md) |
+| Choose a PR target, check reviewer eligibility or diagnose a blocked merge | [Branch policies](docs/operations/branch-policies.md) |
+| Trace a build from PR validation through staging and production review | [Azure Pipelines](docs/operations/azure-pipelines.md) |
 
-## Extending the starter
+### Setup and detailed procedures
 
-Edit `index.html` for the page and `src/styles/base.css` for its styles. The TypeScript entry
-imports the stylesheet. The [team extension guide](EXTENSION_GUIDE.md) covers where to add features
-and tests as requirements arise.
+- [Windows setup](docs/development/setup.md) · [Linux setup](docs/development/setup.md#linux-setup)
+- [Enable and test Git hooks](docs/development/setup.md#enable-pre-commit-checks)
+- [Run all local quality checks](docs/development/setup.md#run-local-quality-checks)
+- [Pull request validation and tamper tests](docs/operations/release-runbook.md#pull-request-build-validation-5b-and-5c)
+- [Build once on dev and promote the same ZIP](docs/operations/release-runbook.md#build-once-on-protected-dev-7b)
+- [Independent checkout walkthrough](docs/development/setup.md#independent-checkout-walkthrough)
+- [Phase 11J handoff](docs/operations/acceptance.md#phase-11j-handoff) · [Phase 10 evidence](docs/operations/acceptance.md#phase-10-handoff) · [25 acceptance scenarios](docs/operations/acceptance.md#acceptance-criteria-in-original-order)
+- [Manage dependencies, audit findings and release inventories](docs/development/dependencies.md)
+- [Run or debug in VS Code](docs/development/setup.md#run-or-debug-in-vs-code)
+- [Lint and format Python in VS Code](docs/development/setup.md#lint-and-format-python-in-vs-code)
+- [Check Python types](docs/development/setup.md#check-python-types)
+- [Lint and format Jinja in VS Code](docs/development/setup.md#lint-and-format-jinja-in-vs-code)
+- [Application structure](docs/application/architecture.md)
+- [Coding agent instructions](docs/agents/instructions.md)
 
-The baseline page has no application logic to unit-test. Playwright checks it over HTTP. Vitest runs
-pipeline-helper tests with coverage and discovers tests in `tests/unit/` when teams add application
-logic.
+## Release path
 
-## Contribution flow
+Open a feature PR into `dev`. Build once after merge. Reserve the slot pair
+and test the ZIP in staging. Promote the recorded `dev` source through a
+two-parent PR merge to `main`. Recheck that same ZIP before independent
+approval, swap and health verification. Keep the reservation through recovery.
 
-1. Branch from `dev` using `feature/*`, `fix/*`, or `chore/*`.
-2. Make a focused change with tests and documentation.
-3. Let Husky/lint-staged run fast staged checks; the pre-push hook runs `npm run check`.
-4. Open a PR into protected `dev`; obtain independent review and passing required CI.
-5. Promote `dev` to `main` only with a protected, no-fast-forward PR after the exact dev CI artifact
-   is retained and eligible. Never delete `dev` on completion.
-
-Hooks are convenience checks. Azure branch policies and CI are the enforcement boundary. See
-[docs/azure-devops-setup.md](docs/azure-devops-setup.md) and the detailed administrator checklist in
-[AZURE_DEVOPS_BRANCH_SETUP.md](AZURE_DEVOPS_BRANCH_SETUP.md).
-
-## Azure deployment
-
-Reuse an approved Windows App Service plan at Standard tier or higher with capacity for production
-and the `staging` slot. When a new plan is needed, the default is Windows Standard S1 with one
-instance initially. Both slots share the plan.
-
-IIS serves `index.html`, fingerprinted `assets/`, and the public `version.json` directly. Vite
-copies `public/web.config` into `dist/` for IIS. Node.js and npm are development and CI tools. The
-production app needs no Node.js runtime or startup command.
-
-After the quality gates pass, a non-PR `dev` run packages the tested build as `app.zip` with
-`index.html`, `assets/`, `version.json`, and `web.config` at the archive root. CI checks the ZIP
-layout and publishes a separate SHA-256 provenance manifest. Release downloads and verifies the
-original package by CI run ID, ZIP-deploys to `staging` with remote build and auto-swap disabled,
-and explicitly swaps only after staging passes smoke checks. Production is then verified against the
-same artifact identity.
-
-Administrators keep the Azure target identifiers in a release-only Library variable group, authorize
-the service connection, configure the protected environment and exclusive lock, and validate IIS and
-the slot transaction in a non-production app. The release discovers the production and staging
-default HTTPS origins from Azure, so their URLs do not need to be copied into pipeline
-configuration. It also finds the registered CI definition by repository and YAML path.
-[App Service setup](AZURE_APP_SERVICE_SETUP.md) · [Branch policies](AZURE_DEVOPS_BRANCH_SETUP.md) ·
-[Release and rollback](docs/release-runbook.md)
-
-## Troubleshooting
-
-- **Engine warning:** install the `.nvmrc` Node version and use npm 12.2.x.
-- **Playwright executable missing:** run `npx playwright install chromium`.
-- **Hook did not install:** run `npm run prepare`; verify Git can execute `.husky/pre-commit` and
-  `.husky/pre-push`.
-- **Azure package not published:** only a fully successful, non-PR `refs/heads/dev` run is eligible.
-- **Release pipeline fails immediately:** create and authorize `frontend-starter-release`, verify
-  all required group values, and complete the administrator/environment checks before queuing it.
-
-Architecture and operational decisions are documented in
-[docs/architecture.md](docs/architecture.md).
+**Azure rollout remains unverified.** Administrators own the
+[branch policies](docs/operations/branch-governance.md), [slot setup](docs/operations/slot-preparation.md)
+and [release controls](docs/operations/release-runbook.md#administrator-setup-and-verification).
+For a failed or uncertain swap, freeze writes and follow the
+[recovery procedure](docs/operations/release-runbook.md#rehearse-recovery-9a).

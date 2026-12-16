@@ -1,0 +1,203 @@
+"""Gate and assemble a single Linux candidate in the protected dev CI job."""
+
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from http.client import HTTPException, HTTPSConnection
+from pathlib import Path
+
+from scripts import artifact, locks, package, pr_guard, provenance, validate_main_pr
+
+DEV = "refs/heads/dev"
+
+
+def check_checkout(commit: str) -> None:
+    git = pr_guard.git
+    if (
+        git("rev-parse", "HEAD").decode().strip() != commit
+        or git("status", "--porcelain", "--untracked-files=all")
+        or pr_guard.fingerprint() != os.environ["VALIDATOR_CONTROLS_SHA256"]
+    ):
+        raise SystemExit(
+            "Checkout differs from the integrated commit or approved controls."
+        )
+    package.application_files(Path.cwd())
+
+
+def check_context() -> str:
+    env = os.environ
+    commit = env["BUILD_SOURCEVERSION"]
+    if not (
+        locks.system() == "linux"
+        and env["BUILD_REASON"] == "IndividualCI"
+        and env["BUILD_SOURCEBRANCH"] == DEV
+        and env["BUILD_REPOSITORY_PROVIDER"] == "TfsGit"
+        and env["SYSTEM_JOBATTEMPT"] == "1"
+        and env["SYSTEM_STAGEATTEMPT"] == "1"
+        and not env.get("SYSTEM_PULLREQUEST_PULLREQUESTID")
+        and re.fullmatch(r"[1-9][0-9]*", env["BUILD_BUILDID"])
+        and re.fullmatch(r"[1-9][0-9]*", env["DEV_DEFINITION_ID"])
+        and env["SYSTEM_DEFINITIONID"] == env["DEV_DEFINITION_ID"]
+        and re.fullmatch(r"[0-9a-f]{40}", commit)
+        and commit != "0" * 40
+    ):
+        raise SystemExit("Expected a first-attempt protected dev CI run.")
+    for actual, approved in (
+        ("SYSTEM_TEAMPROJECTID", "VALIDATOR_PROJECT_ID"),
+        ("BUILD_REPOSITORY_ID", "VALIDATOR_REPOSITORY_ID"),
+    ):
+        if validate_main_pr.identifier(env[actual]) != validate_main_pr.identifier(
+            env[approved]
+        ):
+            raise SystemExit("Unexpected project or repository.")
+    check_checkout(commit)
+    return commit
+
+
+def merged_pr(base: str, commit: str, token: str) -> object:
+    # The query is read-only. Match the commit that completed the PR, including squash.
+    connection = HTTPSConnection("dev.azure.com", timeout=10)
+    try:
+        connection.request(
+            "POST",
+            f"{base}/pullrequestquery?api-version=7.1",
+            body=json.dumps(
+                {"queries": [{"type": "lastMergeCommit", "items": [commit]}]}
+            ),
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Content-Type": "application/json",
+            },
+        )
+        response = connection.getresponse()
+        if response.status != 200:
+            raise HTTPException("Merge query failed")
+        (result,) = json.loads(response.read())["results"]
+        (match,) = result[commit]
+        number = match["pullRequestId"]
+        if type(number) is not int or number <= 0:
+            raise ValueError("Invalid PR ID")
+    finally:
+        connection.close()
+    pr = validate_main_pr.lookup(f"{base}/pullrequests/{number}?api-version=7.1", token)
+    if not isinstance(pr, dict) or pr.get("pullRequestId") != number:
+        raise SystemExit("Inconsistent pull request identity.")
+    return pr
+
+
+def independent_approval(author: str, reviewers: object) -> bool:
+    if not isinstance(reviewers, list):
+        return False
+    approved = False
+    for reviewer in reviewers:
+        if not isinstance(reviewer, dict) or reviewer.get("vote") not in (0, 5, 10):
+            return False
+        if (
+            reviewer["vote"] > 0
+            and reviewer.get("isContainer", False) is False
+            and validate_main_pr.identifier(reviewer["id"]) != author
+        ):
+            approved = True
+    return approved
+
+
+def authorize(commit: str) -> None:
+    env = os.environ
+    organization = env["VALIDATOR_ORGANIZATION"]
+    token = env["SYSTEM_ACCESSTOKEN"]
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*", organization) or not token.strip():
+        raise SystemExit("Invalid CI lookup configuration.")
+    project = validate_main_pr.identifier(env["VALIDATOR_PROJECT_ID"])
+    repo = validate_main_pr.identifier(env["VALIDATOR_REPOSITORY_ID"])
+    base = f"/{organization}/{project}/_apis/git/repositories/{repo}"
+    pr = merged_pr(base, commit, token)
+    if not (
+        isinstance(pr, dict)
+        and pr["status"] == "completed"
+        and pr["mergeStatus"] == "succeeded"
+        and pr["targetRefName"] == DEV
+        and pr["repository"]["id"] == repo
+        and pr["lastMergeCommit"]["commitId"] == commit
+        and "forkSource" not in pr
+        and isinstance(pr["completionOptions"], dict)
+        and pr["completionOptions"].get("bypassPolicy", False) is False
+        and not pr["completionOptions"].get("bypassReason")
+        and independent_approval(
+            validate_main_pr.identifier(pr["createdBy"]["id"]), pr["reviewers"]
+        )
+    ):
+        raise SystemExit("Missing approved dev merge evidence.")
+    print(f"Confirmed completed dev PR for {commit}.")
+
+
+def digest(path: Path) -> bytes:
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").digest()
+
+
+def assemble(commit: str, build_id: str, staging: Path) -> None:
+    candidate = staging / "candidate"
+    if candidate.exists() or "SYSTEM_ACCESSTOKEN" in os.environ:
+        raise SystemExit("Use a fresh staging directory and a token-free build step.")
+    with tempfile.TemporaryDirectory(dir=staging) as folder:
+        ready = Path(folder) / "ready"
+        # The reporting runner executes ALL_CHECKS and retains sanitized evidence.
+        subprocess.run(  # noqa: S603
+            [sys.executable, "-m", "scripts.pr_checks", str(ready)], check=True
+        )
+        check_checkout(commit)
+        archive = ready / "release.zip"
+        report = ready / "runtime.cdx.json"
+        package.build(archive, build_id)
+        original = digest(archive)
+        artifact.inspect_zip(archive, build_id, report)
+        package.verify(archive, build_id)
+        check_checkout(commit)
+        if (
+            digest(archive) != original
+            or not report.is_file()
+            or {p.name for p in ready.iterdir()} != set(provenance.FILES)
+        ):
+            raise SystemExit("Package changed or inventory missing.")
+        provenance.write(ready, build_id, commit)
+        ready.rename(candidate)
+
+
+def main() -> None:
+    try:
+        commit = check_context()
+        build_id = os.environ["BUILD_BUILDID"]
+        staging = Path(os.environ["BUILD_ARTIFACTSTAGINGDIRECTORY"])
+        # A one-use handoff within the same clean job, never part of the artifact.
+        receipt = staging / "approved-dev"
+        expected = f"{build_id} {commit}"
+        match sys.argv[1:]:
+            case ["authorize"]:
+                authorize(commit)
+                with receipt.open("x", encoding="ascii") as stream:
+                    stream.write(expected)
+            case ["assemble"]:
+                if receipt.read_text(encoding="ascii") != expected:
+                    raise SystemExit("Approval does not match this run and commit.")
+                receipt.unlink()
+                assemble(commit, build_id, staging)
+            case _:
+                raise SystemExit("Use authorize or assemble.")
+    except (
+        KeyError,
+        TypeError,
+        ValueError,
+        OSError,
+        HTTPException,
+        RecursionError,
+        subprocess.SubprocessError,
+    ):
+        raise SystemExit("Cannot verify CI metadata, checks or candidate.") from None
+
+
+if __name__ == "__main__":
+    main()

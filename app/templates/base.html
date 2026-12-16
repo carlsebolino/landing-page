@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}{{ config.APP_NAME }}{% endblock %}</title>
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/site.css') }}">
+    {% if request.endpoint != "main.index" %}
+      <script defer src="{{ url_for('static', filename='js/site.js') }}"></script>
+    {% endif %}
+  </head>
+  <body>
+    {% include "_navigation.html" %}
+    {% block content %}{% endblock %}
+  </body>
+</html>
