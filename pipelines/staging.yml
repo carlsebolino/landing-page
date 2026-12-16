@@ -45,15 +45,15 @@ stages:
                 - task: AzureCLI@2
                   displayName: Deploy the pinned ZIP and probe both slots
                   inputs:
-                    azureSubscription: thread-staging
+                    azureSubscription: InsightsEngineAzureServiceConnection
                     scriptType: bash
                     scriptLocation: inlineScript
                     inlineScript: python -B -m scripts.release stage
-                  env:
-                    SYSTEM_ACCESSTOKEN: $(System.AccessToken)
                   target:
                     commands: restricted
                     settableVariables: none
+                  env:
+                    SYSTEM_ACCESSTOKEN: $(System.AccessToken)
                 - task: PublishPipelineArtifact@1
                   displayName: Publish redacted staging checks
                   condition: succeededOrFailed()

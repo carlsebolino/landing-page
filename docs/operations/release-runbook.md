@@ -14,8 +14,9 @@ Use the [quick guide](../features/azure-deployment.md) for the release sequence.
    the hosted agent can reach the approved HTTPS hosts and staging deployment
    endpoint without weakening access controls. Prove extracted ZIP startup on
    Python 3.12. No database or background job is required by this app.
-3. Restrict `thread-staging` to TTK Staging on protected dev and `thread-production`
-   to TTK Main promotion on protected main. Use separate federated identities.
+3. Restrict `InsightsEngineAzureServiceConnection` to TTK Staging on protected
+   dev and `thread-production` to TTK Main promotion on protected main.
+   Use separate federated identities.
    Staging can deploy and read its logs. Only the production connection may swap.
    Protect each resource against editing, bypass and unapproved pipelines.
 4. Create the `staging` and `production` environments and a shared empty

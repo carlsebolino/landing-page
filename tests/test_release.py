@@ -750,9 +750,9 @@ def test_pipelines_pin_download_and_protected_swap() -> None:
     for name in ["staging", "main", "pr", "dev"]:
         assert pipeline(name)["pool"] == {"vmImage": "ubuntu-24.04"}
     assert "thread-slots" in str(pipeline("slot-lock"))
-    for config, env, group in [
-        (staging, "staging", "TTK-Staging"),
-        (main, "production", "TTK-Production"),
+    for config, env, group, connection in [
+        (staging, "staging", "TTK-Staging", "InsightsEngineAzureServiceConnection"),
+        (main, "production", "TTK-Production", "thread-production"),
     ]:
         variables = config["variables"]
         assert isinstance(variables, list)
@@ -767,7 +767,16 @@ def test_pipelines_pin_download_and_protected_swap() -> None:
         steps = job["strategy"]["runOnce"]["deploy"]["steps"]
         assert steps[0] == {"download": "none"}
         assert steps[1]["checkout"] == "self" and not steps[1]["persistCredentials"]
-        assert steps[-2]["inputs"]["azureSubscription"] == "thread-" + env
+        deploy = steps[-2]
+        assert deploy["task"] == "AzureCLI@2"
+        assert deploy["inputs"]["azureSubscription"] == connection
+        assert deploy["target"] == {
+            "commands": "restricted",
+            "settableVariables": "none",
+        }
+        assert "target" not in deploy["inputs"] and "target" not in deploy.get(
+            "env", {}
+        )
         assert steps[-1]["condition"] == "succeededOrFailed()"
         if env == "production":
             assert "eq(dependencies.Validate.result, 'Succeeded')" in stage["condition"]

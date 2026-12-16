@@ -82,6 +82,7 @@ def test_reject_bad_host_pins(host: str) -> None:
 
 def test_service_connections_match_the_reviewed_deployment_jobs() -> None:
     pipelines = GUIDE.parents[2] / "pipelines"
+    staging_connection = "InsightsEngineAzureServiceConnection"
     for name in ("pr", "dev", "download", "evidence", "slot-lock", "staging", "main"):
         definition = yaml.safe_load(
             (pipelines / f"{name}.yml").read_text(encoding="utf-8")
@@ -89,7 +90,8 @@ def test_service_connections_match_the_reviewed_deployment_jobs() -> None:
         source = json.dumps(definition)
         staging = name == "staging"
         production = name == "main"
-        assert source.count("thread-staging") == int(staging)
+        assert "thread-staging" not in source
+        assert source.count(staging_connection) == int(staging)
         assert source.count("thread-production") == int(production)
         assert source.count('"azureSubscription"') == int(staging or production)
         if staging or production:
@@ -102,7 +104,9 @@ def test_service_connections_match_the_reviewed_deployment_jobs() -> None:
                 for step in steps
                 if step.get("task") == "AzureCLI@2"
             ]
-            assert connections == ["thread-staging" if staging else "thread-production"]
+            assert connections == [
+                staging_connection if staging else "thread-production"
+            ]
 
 
 def run_cli(content: str) -> subprocess.CompletedProcess[str]:

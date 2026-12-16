@@ -1,10 +1,27 @@
 # Release implementation and acceptance record
 
-**16 December 2026 · Local review only. Keep rollout disabled.**
+**17 December 2026 · Local review only. Keep rollout disabled.**
 Of the [25 acceptance criteria](#acceptance-criteria-in-original-order),
 8 are verified locally, 17 are unverified and 0 have a demonstrated failure.
 The outstanding scenarios are 1, 3, 8–15 and 17–23. An expected rejection
 counts as a passing test only when the unsafe action was actually blocked.
+
+## Staging service connection on 17 December 2026
+
+Windows, CPython 3.12.10, `dev-frontend` at
+`8faabb2f723adc13dfa0a3540cce6cd0c2f7101c` with uncommitted staging YAML,
+tests and operations guides. Use `.\.venv\Scripts\python.exe` for `python`
+at the repository root.
+
+| Command | Local result |
+| --- | --- |
+| `python -m pytest -q tests/test_release.py::test_pipelines_pin_download_and_protected_swap tests/test_slot_preparation.py::test_service_connections_match_the_reviewed_deployment_jobs --tb=short` | Exit 1 with two failures against the former connection name. Exit 0 with two passes after updating the staging task. |
+| `python scripts/check.py all` | Exit 0, eight checks and 499 tests passed with 98.26% application coverage. Pytest reported a cache write warning (WinError 5). |
+
+The checks confirm the service connection reference and task-level placement
+of `target`. The Azure operator still needs to validate the expanded YAML,
+investigate the reported editor warning and verify staging-only permissions.
+No pipeline ran against Azure during these local checks.
 
 ## Merge query HTTP 201 on 16 December 2026
 

@@ -44,7 +44,16 @@ The four slot settings are `APP_RESOURCE_GROUP`, `APP_SERVICE_NAME`,
 both hosts. Keep values identical across the two restricted groups. The
 pair digest detects drift. Set the evidence lifetime long enough for review
 and approval. It starts at dev assembly. Keep all group values non-secret.
-Use the two scoped service connections for Azure authentication.
+Under **Project settings → Service connections**, verify that TTK Staging
+can use the Azure Resource Manager connection `InsightsEngineAzureServiceConnection`.
+Keep `thread-production` separate for TTK Main promotion. Verify the
+[scope of both identities](slot-preparation.md#separate-the-four-principals).
+
+When checking [staging.yml](../../pipelines/staging.yml) on `dev`, keep
+[`target`](https://learn.microsoft.com/en-us/azure/devops/pipelines/yaml-schema/steps-task?view=azure-pipelines)
+at the same indentation as `inputs` and `env` on the Azure CLI task.
+Use **Validate** or **Download full YAML** in the editor to check the expanded
+definition before queuing a deployment. Preserve the command and variable restrictions.
 
 Remove duplicate definition values in the sandbox, disable variable overrides
 and keep run IDs, commits and digests out of group state. `devRun` is a typed
