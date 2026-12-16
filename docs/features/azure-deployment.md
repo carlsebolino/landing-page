@@ -17,6 +17,9 @@ in an authorized sandbox. Azure enforcement is still unverified.
 
 ## What can go wrong
 
+If **Confirm the completed dev PR and exact checkout** fails, use the
+[Dev Build diagnostics](dev-build-diagnostics.md) to identify the failed check.
+
 A stale report or replaced staging build blocks promotion. Restage and validate
 again. If the swap result is uncertain, pause both pipelines and follow
 [recovery](../operations/release-runbook.md#rehearse-recovery-9a).

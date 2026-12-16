@@ -6,6 +6,21 @@ Of the [25 acceptance criteria](#acceptance-criteria-in-original-order),
 The outstanding scenarios are 1, 3, 8–15 and 17–23. An expected rejection
 counts as a passing test only when the unsafe action was actually blocked.
 
+## Dev Build diagnostics on 16 December 2026
+
+Windows, CPython 3.12.10, `dev-frontend` at
+`705678742214b8282c94dddbbd83814381252b53` with uncommitted changes to the
+Dev Build script, shared lookup, tests and [documentation](../features/dev-build-diagnostics.md).
+Use `.\.venv\Scripts\python.exe` for `python` at the repository root.
+
+| Command | Local result |
+| --- | --- |
+| `python -m pytest -q tests/test_dev_build.py tests/test_validate_main_pr.py tests/test_release.py --tb=short` | Exit 0, 275 passed with simulated Azure responses. |
+| `python scripts/check.py all` | Exit 1 on Ruff SIM905, corrected with a literal list. Next exit 1 on incomplete sandbox audits. With PyPI access, exit 0 for all eight checks, 495 tests and 98.26% application coverage. Pytest reported a cache write warning (WinError 5). |
+
+The Azure operator still needs to verify the first automatic run after a
+reviewed squash merge. The original hosted failure remains undiagnosed.
+
 ## Basic hosted deployment on 16 December 2026
 
 Windows x64, CPython 3.12.10, `dev-frontend` at

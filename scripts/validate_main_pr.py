@@ -11,6 +11,14 @@ SOURCE = "refs/heads/dev"
 TARGET = "refs/heads/main"
 
 
+class LookupStatusError(HTTPException):
+    """Preserve only the numeric status, never response text or headers."""
+
+    def __init__(self, status: int) -> None:
+        super().__init__("Azure lookup failed")
+        self.status = status
+
+
 def identifier(value: str) -> str:
     parsed = UUID(value)
     if not parsed.int or str(parsed) != value.lower():
@@ -29,7 +37,7 @@ def lookup(path: str, token: str) -> object:
         )
         response = connection.getresponse()
         if response.status != 200:
-            raise HTTPException("PR lookup failed")
+            raise LookupStatusError(response.status)
         return json.loads(response.read())
     finally:
         connection.close()

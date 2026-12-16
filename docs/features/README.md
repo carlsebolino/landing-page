@@ -11,6 +11,7 @@ this index and from the guide where a reader would look for it.
 - [Route selections and defaults](../application/architecture.md#route-behavior)
 - [Jinja formatting in VS Code and the terminal](jinja-formatting.md)
 - [Basic Azure deployment](azure-deployment.md)
+- [Diagnose Dev Build authorization failures](dev-build-diagnostics.md)
 - [Review pipeline access for ttk_contributor](pipeline-access.md)
 
 ## Write a feature guide

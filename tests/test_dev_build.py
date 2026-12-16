@@ -8,7 +8,7 @@ import sys
 import tempfile
 from collections.abc import Iterator
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 import yaml  # type: ignore[import-untyped]
@@ -301,10 +301,92 @@ def test_unapproved_commit_rejected(staging: Path, change: dict[str, object]) ->
     assert not list(staging.iterdir())
 
 
-@pytest.mark.parametrize("matches,status", [(0, 200), (2, 200), (1, 403)])
-def test_no_unique_completed_pr(staging: Path, matches: int, status: int) -> None:
-    with pytest.raises(SystemExit):
+@pytest.mark.parametrize(
+    "matches,status,message",
+    [
+        (0, 200, "Merge query found no PR"),
+        (2, 200, "Merge query found multiple PRs"),
+        (1, 403, "Merge query failed \\(HTTP 403\\)"),
+    ],
+)
+def test_no_unique_completed_pr(
+    staging: Path, matches: int, status: int, message: str
+) -> None:
+    with pytest.raises(SystemExit, match=message):
         authorize(PR, matches, status)
+    assert not list(staging.iterdir())
+
+
+@pytest.mark.parametrize(
+    "change,message",
+    [
+        (
+            {"completionOptions": {}},
+            "Dev PR authorization failed (missing mergeStrategy).",
+        ),
+        ({"reviewers": []}, "PR votes do not confirm maintainer approval."),
+    ],
+)
+def test_pr_diagnostic(staging: Path, change: dict[str, object], message: str) -> None:
+    with pytest.raises(SystemExit) as error:
+        authorize(PR | change)
+    assert str(error.value) == message
+    assert not list(staging.iterdir())
+
+
+@pytest.mark.parametrize(
+    "policy,status,body,message",
+    [
+        (False, 401, b"private", "PR details lookup failed (HTTP 401)."),
+        (
+            False,
+            200,
+            b"private",
+            "PR details lookup failed (invalid response encoding or JSON).",
+        ),
+        (True, 403, b"private", "Branch policy evaluation failed (HTTP 403)."),
+        (
+            True,
+            200,
+            b'{"value":[{}]}',
+            "Branch policy evaluation failed (missing configuration).",
+        ),
+    ],
+)
+def test_lookup_diagnostics(
+    staging: Path,
+    capsys: pytest.CaptureFixture[str],
+    policy: bool,
+    status: int,
+    body: bytes,
+    message: str,
+) -> None:
+    with (
+        patch.dict(os.environ, {"SYSTEM_ACCESSTOKEN": "fixture-token"}),
+        patch.object(sys, "argv", ["dev_build", "authorize"]),
+        patch.object(ci, "merge_pr_id", return_value=42),
+        patch.object(validate_main_pr, "HTTPSConnection") as connect,
+    ):
+        details = MagicMock(status=200)
+        details.read.return_value = json.dumps(PR).encode()
+        failure = MagicMock(status=status)
+        failure.read.return_value = body
+        connect.return_value.getresponse.side_effect = (
+            [details, failure] if policy else [failure]
+        )
+        with pytest.raises(SystemExit) as error:
+            ci.main()
+    assert str(error.value) == message
+    assert capsys.readouterr() == ("", "")
+    assert not list(staging.iterdir())
+
+
+def test_safe_diagnostics(staging: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("VALIDATOR_ORGANIZATION")
+    with pytest.raises(SystemExit, match="missing VALIDATOR_ORGANIZATION"):
+        authorize(PR)
+    assert ci.failure_reason(KeyError("private")) == "missing required field"
+    assert ci.failure_reason(TimeoutError("private")) == "request timed out"
     assert not list(staging.iterdir())
 
 
