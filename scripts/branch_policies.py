@@ -74,19 +74,36 @@ def unrestricted(settings: Settings) -> bool:
     )
 
 
-def check_reviewers(rules: list[Settings], reviewer: str) -> bool:
-    # Additional sensitive-path rules must not introduce a second approver.
+def check_reviewers(rules: list[Settings], reviewer: str, maintainer: str) -> bool:
+    """Require the project group on all paths and a separate maintainer on controls."""
+    if reviewer == maintainer:
+        return False
+    group_required = False
+    protected: set[str] = set()
     for rule in rules:
+        all_paths = unrestricted(rule)
         if (
-            not matches(rule, creatorVoteCounts=False)
-            or rule.get("requiredReviewerIds") != [reviewer]
-            or (
-                "minimumApproverCount" in rule
-                and not matches(rule, minimumApproverCount=1)
-            )
+            not matches(rule, creatorVoteCounts=all_paths)
+            or rule.get("addedFilesOnly", False) is not False
         ):
             return False
-    return any(unrestricted(rule) for rule in rules)
+        if "minimumApproverCount" in rule and not matches(rule, minimumApproverCount=1):
+            return False
+        if all_paths:
+            if rule.get("requiredReviewerIds") != [reviewer]:
+                return False
+            group_required = True
+        else:
+            paths = rule.get("filenamePatterns")
+            if rule.get("requiredReviewerIds") != [maintainer] or not isinstance(
+                paths, list
+            ):
+                return False
+            # Only accept explicit positive filters. Review exclusions separately.
+            if not all(isinstance(p, str) and p.startswith("/") for p in paths):
+                return False
+            protected.update(paths)
+    return group_required and {"/pipelines/*", "/scripts/*"} <= protected
 
 
 def check_builds(rules: list[Settings], expected: dict[str, int]) -> list[str]:
@@ -108,7 +125,12 @@ def check_builds(rules: list[Settings], expected: dict[str, int]) -> list[str]:
 
 
 def findings(
-    rows: object, repository: str, branch: str, reviewer: str, builds: dict[str, int]
+    rows: object,
+    repository: str,
+    branch: str,
+    reviewer: str,
+    builds: dict[str, int],
+    maintainer: str,
 ) -> list[str]:
     policies = required_settings(rows, repository, branch)
     issues = check_builds(policies.get(BUILD, []), builds)
@@ -119,16 +141,20 @@ def findings(
         or not matches(
             votes[0],
             minimumApproverCount=1,
-            creatorVoteCounts=False,
-            blockLastPusherVote=True,
+            creatorVoteCounts=True,
+            blockLastPusherVote=False,
             allowDownvotes=False,
             resetOnSourcePush=True,
             resetRejectionsOnSourcePush=False,
         )
     ):
-        issues.append("Check independent approval count, objections and vote reset")
-    if not check_reviewers(policies.get(REVIEWER, []), reviewer):
-        issues.append("Check required reviewer identity, scope and self-approval")
+        issues.append(
+            "Check approval count, author and pusher votes, objections and vote reset"
+        )
+    if not check_reviewers(policies.get(REVIEWER, []), reviewer, maintainer):
+        issues.append(
+            "Check ttk_contributor, named maintainer, protected paths and self-approval"
+        )
     if not any(unrestricted(r) for r in policies.get(COMMENTS, [])):
         issues.append("Require comment resolution on all paths")
     merges = policies.get(MERGE, [])
@@ -154,7 +180,12 @@ def main() -> None:
     parser.add_argument("branch", choices=("dev", "main"))
     parser.add_argument("snapshot", type=Path)
     parser.add_argument("--repository", required=True, type=guid)
-    parser.add_argument("--reviewer", required=True, type=guid)
+    parser.add_argument(
+        "--reviewer", required=True, type=guid, help="ttk_contributor GUID"
+    )
+    parser.add_argument(
+        "--maintainer", required=True, type=guid, help="Named control maintainer GUID"
+    )
     parser.add_argument("--shared", required=True, type=int)
     parser.add_argument("--guard", required=True, type=int)
     parser.add_argument("--source", type=int, help="5A definition ID for main only")
@@ -175,7 +206,9 @@ def main() -> None:
         parser.error("Use distinct positive build definition IDs")
     try:
         rows = json.loads(args.snapshot.read_text(encoding="utf-8-sig"))
-        issues = findings(rows, args.repository, args.branch, args.reviewer, builds)
+        issues = findings(
+            rows, args.repository, args.branch, args.reviewer, builds, args.maintainer
+        )
     except (OSError, ValueError, TypeError, AttributeError, KeyError, RecursionError):
         parser.error(
             "Check the JSON export, policy IDs and exact repository/ref scopes"

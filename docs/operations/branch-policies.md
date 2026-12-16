@@ -15,16 +15,18 @@ are distinct from `refs/heads/dev`.
 | Decision | Into `dev` | Into `main` |
 | --- | --- | --- |
 | Source | Short-lived working branch | Same repository's exact `refs/heads/dev`, with matching staging evidence |
-| Required vote | One eligible repository reviewer | One eligible release reviewer |
+| Required vote | One eligible `ttk_contributor` member | Same group and eligibility rules |
 | Required builds | Shared checks and independent validation guard | Both checks plus the independent source check and staging gate |
-| Merge | Squash preferred | Basic merge only, with two parents and no fast-forward. The result must preserve the source tree. |
+| Merge | Squash only | Basic merge only, with two parents and no fast-forward. The result must preserve the source tree. |
 | Next step | Protected CI builds the candidate once. | CI retests that candidate. Production approval is a separate decision. |
 
 The designated reviewer can satisfy both the minimum vote and required
-reviewer rule. Exclude the author and last pusher. Resolve comments and
+reviewer rule. A `ttk_contributor` member may approve their own PR even
+when they pushed the latest commit. Select **Approve** explicitly. A nonmember's
+vote alone cannot satisfy the group rule. Resolve comments and
 outstanding objections. A source update clears approvals and retains
-objections. Recheck any [sensitive paths](branch-governance.md#sensitive-file-ownership)
-with their owners.
+objections. A named maintainer must also review changes to
+[sensitive paths](branch-governance.md#sensitive-file-ownership).
 
 All required builds cover every path and run automatically. The intended
 [build expiration setting](https://learn.microsoft.com/en-us/azure/devops/repos/git/branch-policies?view=azure-devops#set-build-validation)
@@ -36,7 +38,7 @@ new proposed merge before completing the PR.
 | Symptom | What to do |
 | --- | --- |
 | Local push rejected | Check every destination. A single protected update blocks the entire push. Push only the working branch and open a PR. |
-| Review still pending after a vote | Check reviewer eligibility, group membership, last pusher, new commits, objections and unresolved threads. |
+| Review still pending after a vote | Check reviewer eligibility, group membership, [both requestor settings](branch-governance.md#reviewer-decisions), new commits, objections and unresolved threads. |
 | Shared checks passed but the guard failed | Compare the proposed merge SHA and parents with the PR. For changes to validation files, request independent [fingerprint review](release-runbook.md#configure-the-test-project). |
 | Source check rejected a promotion | Confirm both repository IDs, full refs and the recorded source SHA. A similarly named branch or a fork cannot qualify. |
 | Proposed `main` tree differs | Reconcile changes through `dev`, rerun validation and stage the new candidate. Avoid resolving divergence inside the promotion merge. |
@@ -61,14 +63,14 @@ python -m scripts.branch_policies --help
 
 For an authorized snapshot review, use the
 [export procedure](branch-governance.md#check-policy-exports-offline).
-Keep each JSON array outside Git. Take the repository and reviewer GUIDs
+Keep each JSON array outside Git. Take the repository, `ttk_contributor` and named maintainer GUIDs
 and distinct positive definition IDs from the independent change record.
 Use these PowerShell examples after setting those variables.
 
 ```powershell
 $python = '.\.venv\Scripts\python.exe'
-& $python -m scripts.branch_policies dev $devSnapshot --repository $repo --reviewer $devReviewer --shared $sharedId --guard $guardId
-& $python -m scripts.branch_policies main $mainSnapshot --repository $repo --reviewer $releaseReviewer --shared $sharedId --guard $guardId --source $sourceId --staging $stagingGateId
+& $python -m scripts.branch_policies dev $devSnapshot --repository $repo --reviewer $contributors --maintainer $maintainer --shared $sharedId --guard $guardId
+& $python -m scripts.branch_policies main $mainSnapshot --repository $repo --reviewer $contributors --maintainer $maintainer --shared $sharedId --guard $guardId --source $sourceId --staging $stagingGateId
 ```
 
 Check `$LASTEXITCODE` after each command. The `--staging` value identifies

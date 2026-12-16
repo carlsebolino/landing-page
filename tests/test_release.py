@@ -38,6 +38,7 @@ from scripts.provenance import Run, sha
 from scripts.reservation import Pin
 
 PROJECT = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+GROUP = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
 REPO = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
 RUN = Run(PROJECT, REPO, "7", "701", "a" * 40, "b" * 40)
 MERGE = "c" * 40
@@ -73,6 +74,7 @@ def candidate(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[Path, Pin]]:
         reservation.initialize(root / "journal")
         for key, value in {
             "VALIDATOR_PROJECT_ID": PROJECT,
+            "TTK_CONTRIBUTOR_ID": GROUP,
             "VALIDATOR_REPOSITORY_ID": REPO,
             "DEV_DEFINITION_ID": "7",
             "EVIDENCE_TTL_SECONDS": "3600",
@@ -733,7 +735,14 @@ def test_pipelines_pin_download_and_protected_swap() -> None:
     assert staging["trigger"] == "none" and "thread-production" not in str(staging)
     jobs = staging["jobs"]
     assert isinstance(jobs, list)
+    assert staging["pr"] == "none" and len(jobs) == 1
+    assert jobs[0]["environment"] == "staging" and jobs[0]["pool"] == "thread-release"
+    assert "eq(variables['Build.Reason'], 'Manual')" in jobs[0]["condition"]
+    assert (
+        "eq(variables['Build.SourceBranch'], 'refs/heads/dev')" in jobs[0]["condition"]
+    )
     steps = jobs[0]["strategy"]["runOnce"]["deploy"]["steps"]
+    assert steps[3]["inputs"]["azureSubscription"] == "thread-staging"
     assert steps[0] == {"checkout": "none"} and steps[1] == {"download": "none"}
     assert steps[-1]["condition"] == "succeededOrFailed()"
     assert (
@@ -979,7 +988,7 @@ def test_real_merge_uses_recorded_source_when_dev_advances(checkout: Pair) -> No
         "lastMergeCommit": {"commitId": merge},
         "completionOptions": {"mergeStrategy": "noFastForward"},
         "createdBy": {"id": PROJECT},
-        "reviewers": [{"id": REPO, "vote": 10}],
+        "reviewers": [{"id": PROJECT, "vote": 10, "votedFor": [{"id": GROUP}]}],
     }
 
     def metadata(path: str, token: str) -> object:
@@ -1071,7 +1080,7 @@ def test_real_merge_uses_recorded_source_when_dev_advances(checkout: Pair) -> No
         assert packet["pr"] == 17 and packet["zipSha256"] == pair.digest
         assert packet["manifestSha256"] == pair.pin.manifest
         assert packet["stagingRun"] == "801" and packet["promotion"] == "901"
-        # Simulate dispatch by the protected environment after independent approval.
+        # Simulate dispatch by the protected environment after explicit swap approval.
         os.environ.update({"PRODUCTION_ENVIRONMENT_ID": "5", "ENVIRONMENT_ID": "5"})
         with patch.object(slots, "deploy") as deploy, patch.object(locks, "pip") as pip:
             release.run("swap")

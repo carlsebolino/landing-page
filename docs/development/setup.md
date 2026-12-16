@@ -258,8 +258,10 @@ together. Stop on a checksum mismatch.
 
 Developers can disable or edit local hooks. Azure Repos must independently protect
 `dev` and `main` against direct and force pushes, deletion and unauthorized bypass.
-Require independent review, resolved comments and fresh build validation of the
-proposed merge. A trusted validator must restrict `main` promotions to `dev` in the
+Require a `ttk_contributor` vote, resolved comments and fresh build validation
+of the proposed merge. Members may approve their own PRs. Keep the
+[maintainer rule](../operations/branch-governance.md#sensitive-file-ownership)
+for sensitive files. A trusted validator must restrict `main` promotions to `dev` in the
 same repository. See the [release safeguards](../operations/release-runbook.md).
 
 ## Run or debug in VS Code

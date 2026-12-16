@@ -13,6 +13,7 @@ from scripts import branch_policies as policy
 
 REPO = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 OWNER = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+MAINTAINER = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
 BUILDS = {"shared": 10, "guard": 20, "source": 30}
 
 
@@ -38,13 +39,13 @@ def snapshot(branch: str = "main") -> list[dict[str, Any]]:
     add(
         policy.REVIEWS,
         minimumApproverCount=1,
-        creatorVoteCounts=False,
-        blockLastPusherVote=True,
+        creatorVoteCounts=True,
+        blockLastPusherVote=False,
         resetOnSourcePush=True,
         allowDownvotes=False,
         resetRejectionsOnSourcePush=False,
     )
-    add(policy.REVIEWER, requiredReviewerIds=[OWNER], creatorVoteCounts=False)
+    add(policy.REVIEWER, requiredReviewerIds=[OWNER], creatorVoteCounts=True)
     add(policy.COMMENTS)
     for build in [10, 20, 30] if branch == "main" else [10, 20]:
         add(
@@ -63,6 +64,12 @@ def snapshot(branch: str = "main") -> list[dict[str, Any]]:
             allowRebase=False,
             allowRebaseMerge=False,
         )
+    add(
+        policy.REVIEWER,
+        requiredReviewerIds=[MAINTAINER],
+        creatorVoteCounts=False,
+        filenamePatterns=["/pipelines/*", "/scripts/*"],
+    )
     return rows
 
 
@@ -83,6 +90,8 @@ def test_cli(export_file: Path, monkeypatch: pytest.MonkeyPatch, branch: str) ->
         REPO,
         "--reviewer",
         OWNER,
+        "--maintainer",
+        MAINTAINER,
         "--shared",
         "10",
         "--guard",
@@ -124,12 +133,12 @@ def test_cli(export_file: Path, monkeypatch: pytest.MonkeyPatch, branch: str) ->
         (0, "minimumApproverCount", 2),
         (0, "minimumApproverCount", True),
         (0, "allowDownvotes", True),
-        (0, "creatorVoteCounts", True),
-        (0, "blockLastPusherVote", False),
+        (0, "creatorVoteCounts", False),
+        (0, "blockLastPusherVote", True),
         (0, "resetOnSourcePush", False),
         (0, "resetRejectionsOnSourcePush", True),
         (1, "requiredReviewerIds", [OWNER, REPO]),
-        (1, "creatorVoteCounts", True),
+        (1, "creatorVoteCounts", False),
         (1, "addedFilesOnly", True),
         (1, "filenamePatterns", ["/app/*"]),
         (3, "manualQueueOnly", True),
@@ -145,7 +154,7 @@ def test_cli(export_file: Path, monkeypatch: pytest.MonkeyPatch, branch: str) ->
 def test_drift(index: int, setting: str, value: object) -> None:
     rows = snapshot()
     rows[index]["settings"][setting] = value
-    assert policy.findings(rows, REPO, "main", OWNER, BUILDS)
+    assert policy.findings(rows, REPO, "main", OWNER, BUILDS, MAINTAINER)
 
 
 @pytest.mark.parametrize("flag", ["isEnabled", "isBlocking", "isDeleted"])
@@ -153,7 +162,7 @@ def test_every_policy_required(flag: str) -> None:
     for index in range(len(snapshot())):
         rows = snapshot()
         rows[index][flag] = flag == "isDeleted"
-        assert policy.findings(rows, REPO, "main", OWNER, BUILDS)
+        assert policy.findings(rows, REPO, "main", OWNER, BUILDS, MAINTAINER)
 
 
 @pytest.mark.parametrize(
@@ -168,13 +177,24 @@ def test_wrong_scope(change: dict[str, str]) -> None:
     rows = snapshot()
     rows[0]["settings"]["scope"][0].update(change)
     with pytest.raises(ValueError, match="scope"):
-        policy.findings(rows, REPO, "main", OWNER, BUILDS)
+        policy.findings(rows, REPO, "main", OWNER, BUILDS, MAINTAINER)
 
 
-def test_sensitive_paths_keep_one_vote() -> None:
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"requiredReviewerIds": [OWNER]},
+        {"requiredReviewerIds": [REPO]},
+        {"filenamePatterns": []},
+        {"filenamePatterns": ["/scripts/*"]},
+        {"filenamePatterns": ["/pipelines/*", "/scripts/*", "!/scripts/release.py"]},
+        {"addedFilesOnly": True},
+        {"creatorVoteCounts": True},
+    ],
+)
+def test_sensitive_paths_require_the_named_maintainer(
+    change: dict[str, object],
+) -> None:
     rows = snapshot()
-    rule = rows[1]["settings"] | {"filenamePatterns": ["/scripts/*"]}
-    rows.append(rows[1] | {"id": 99, "settings": rule})
-    assert not policy.findings(rows, REPO, "main", OWNER, BUILDS)
-    rule["requiredReviewerIds"] = [REPO]
-    assert policy.findings(rows, REPO, "main", OWNER, BUILDS)
+    rows[-1]["settings"].update(change)
+    assert policy.findings(rows, REPO, "main", OWNER, BUILDS, MAINTAINER)

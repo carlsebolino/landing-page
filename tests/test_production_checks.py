@@ -14,7 +14,7 @@ from scripts.check import ROOT
 GUID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 TEXT = (ROOT / "docs/operations/release-runbook.md").read_text(encoding="utf-8")
 EXAMPLE = (
-    TEXT.split("#### Configure independent approval (9C)")[1]
+    TEXT.split("#### Configure swap approval (9C)")[1]
     .split("```json\n")[1]
     .split("```")[0]
 )
@@ -31,7 +31,7 @@ def check_cli(path: Path) -> None:
         (EXAMPLE.replace(GUID, "private"), 2),
         (
             EXAMPLE.replace(
-                '"selfApproval": false', '"selfApproval": true, "selfApproval": false'
+                '"selfApproval": true', '"selfApproval": false, "selfApproval": true'
             ),
             2,
         ),
@@ -47,6 +47,10 @@ def check_cli(path: Path) -> None:
                 "8",
                 "--environment",
                 "5",
+                "--staging-definition",
+                "9",
+                "--staging-environment",
+                "6",
                 "--approvers",
                 GUID,
                 "--reservation-seconds",
@@ -63,32 +67,72 @@ def check_cli(path: Path) -> None:
             assert "Offline" in result.stdout
 
 
-@pytest.mark.parametrize("resource", ["production", "thread-production"])
+def review(record: object) -> None:
+    production_checks.check(
+        record,
+        definition=8,
+        environment=5,
+        staging_definition=9,
+        staging_environment=6,
+        approvers=GUID,
+        reservation_seconds=3600,
+    )
+
+
+@pytest.mark.parametrize("resource", ["production", "thread-production", "staging"])
 @pytest.mark.parametrize(
     "key,value",
     [
         ("allowedPipelines", [8, 9]),
         ("openAccess", True),
-        ("branch", "refs/heads/dev"),
+        ("branch", "refs/heads/feature"),
         ("requireProtected", False),
         ("allowUnknownProtection", True),
         ("approverGroup", "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"),
-        ("selfApproval", True),
+        ("selfApproval", False),
         ("timeoutMinutes", 60),
         ("timeoutMinutes", 0),
         ("timeoutMinutes", True),
         ("exclusiveLock", False),
-        ("environmentId", 6),
+        ("environmentId", 7),
     ],
 )
 def test_reject_unsafe_permissions(resource: str, key: str, value: object) -> None:
     record = json.loads(EXAMPLE)
     record[resource][key] = value
     with pytest.raises(ValueError):
-        production_checks.check(
-            record,
-            definition=8,
-            environment=5,
-            approvers=GUID,
-            reservation_seconds=3600,
-        )
+        review(record)
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("queueDefinitions", [8, 9]),
+        ("queueDefinitions", []),
+        ("canModifyPipelines", True),
+        ("canOverrideInputs", True),
+        ("canManageOrBypassChecks", True),
+        ("canViewRuns", False),
+        ("groupId", "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"),
+    ],
+)
+def test_member_access(field: str, value: object) -> None:
+    record = json.loads(EXAMPLE)
+    record["ttk_contributor"][field] = value
+    with pytest.raises(ValueError):
+        review(record)
+
+
+def test_staging_requires_separate_protected_resource() -> None:
+    for drift in [
+        {"allowedPipelines": [8]},
+        {"environmentId": 5},
+        {"branch": "refs/heads/main"},
+    ]:
+        record = json.loads(EXAMPLE)
+        record["staging"].update(drift)
+        with pytest.raises(ValueError):
+            review(record)
+    del record["staging"]
+    with pytest.raises(ValueError):
+        review(record)

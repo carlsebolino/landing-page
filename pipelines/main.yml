@@ -61,7 +61,7 @@ stages:
               commands: restricted
               settableVariables: none
           - task: PublishPipelineArtifact@1
-            displayName: Present verified evidence for independent review
+            displayName: Present verified evidence for swap approval
             inputs:
               targetPath: $(Agent.TempDirectory)/promotion-review
               artifact: promotion-review

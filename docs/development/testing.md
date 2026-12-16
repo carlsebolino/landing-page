@@ -75,7 +75,7 @@ for the order of checks and how to investigate each one.
 
 | Test module | What it checks |
 | --- | --- |
-| [test_branch_policies.py](../../tests/test_branch_policies.py) | Flags policy records with the wrong scope, missing enforcement, weakened reviewer rules, stale build validation or disallowed merge strategies. |
+| [test_branch_policies.py](../../tests/test_branch_policies.py) | Flags policy records with the wrong scope, missing enforcement, incorrect author or last-pusher settings, missing group or named maintainer reviews, stale build validation or disallowed merge strategies. |
 | [test_pr_checks.py](../../tests/test_pr_checks.py) | Checks pipeline step order, sanitized test reports and summaries after failures. Missing or unsafe reports fail validation. |
 | [test_pr_guard.py](../../tests/test_pr_guard.py) | Builds local Git merge objects and rejects altered validation controls, a mismatched checkout or a proposed `main` tree different from `dev`. |
 | [test_validate_main_pr.py](../../tests/test_validate_main_pr.py) | Compares the same-repository `dev` to `main` promotion with simulated PR metadata. Rejects forks, conflicting revisions, missing fields and lookup failures. |
@@ -85,9 +85,9 @@ for the order of checks and how to investigate each one.
 | Test module | What it checks |
 | --- | --- |
 | [test_package.py](../../tests/test_package.py) | Uses a simulated install to inspect ZIP layout, asset hashes and build identity. Rejects unexpected inputs, modified files and invalid archive entries before extraction. |
-| [test_dev_build.py](../../tests/test_dev_build.py) | Checks the pinned checkout and completed PR evidence. Stops publication after failed checks, a failed scan or startup, or a changed package. |
+| [test_dev_build.py](../../tests/test_dev_build.py) | Checks the pinned checkout and completed PR evidence, including group credit for author votes. Stops publication after failed checks, a failed scan or startup, or a changed package. |
 | [test_slot_preparation.py](../../tests/test_slot_preparation.py) | Reads the slot guide’s example and checks host names, runtime, traffic, job isolation, permissions, probes and pipeline connections. |
-| [test_production_checks.py](../../tests/test_production_checks.py) | Reads the runbook’s approval example. Rejects broad access, self-approval, missing locks, wrong identities and invalid time limits. |
+| [test_production_checks.py](../../tests/test_production_checks.py) | Reads the runbook’s access review. Rejects excessive queue or edit rights, disabled member self-approval, mismatched groups across staging and production, missing locks and invalid time limits. |
 | [test_release.py](../../tests/test_release.py) | Exercises the reservation, staging probes, approval, promotion of the same ZIP, swap and recovery. Checks that uncertain results block further writes. |
 
 ## What still needs a separate check

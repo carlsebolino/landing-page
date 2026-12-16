@@ -1,4 +1,4 @@
-"""Check a redacted 9C configuration review offline. Never authorize a release."""
+"""Check a redacted staging and swap access review offline. Never authorize a release."""
 
 import argparse
 import json
@@ -13,37 +13,72 @@ def check(
     *,
     definition: int,
     environment: int,
+    staging_definition: int,
+    staging_environment: int,
     approvers: str,
     reservation_seconds: int,
 ) -> None:
     if not isinstance(record, dict) or record.keys() != {
+        "ttk_contributor",
+        "staging",
         "production",
         "thread-production",
     }:
-        raise ValueError("Require the environment and service connection")
-    if min(definition, environment, reservation_seconds) <= 0:
+        raise ValueError("Require the member review and all three approval checks")
+    if (
+        min(
+            definition,
+            environment,
+            staging_definition,
+            staging_environment,
+            reservation_seconds,
+        )
+        <= 0
+        or definition == staging_definition
+        or environment == staging_environment
+    ):
         raise ValueError("Invalid protected settings")
-    for resource, settings in record.items():
+    group = guid(approvers)
+    require_match(
+        record["ttk_contributor"],
+        {
+            "groupId": group,
+            "canViewRuns": True,
+            "queueDefinitions": [staging_definition],
+            "canModifyPipelines": False,
+            "canOverrideInputs": False,
+            "canManageOrBypassChecks": False,
+        },
+    )
+    for resource in ("staging", "production", "thread-production"):
+        settings = record[resource]
+        staging = resource == "staging"
         if not isinstance(settings, dict):
             raise TypeError("Expected a resource review")
         minutes = settings.get("timeoutMinutes")
         if type(minutes) is not int or not 0 < minutes * 60 < reservation_seconds:
             raise ValueError("Check approval timeout")
         expected: dict[str, object] = {
-            "allowedPipelines": [definition],
+            "allowedPipelines": [staging_definition if staging else definition],
             "openAccess": False,
-            "branch": "refs/heads/main",
+            "branch": "refs/heads/dev" if staging else "refs/heads/main",
             "requireProtected": True,
             "allowUnknownProtection": False,
-            "approverGroup": guid(approvers),
-            "selfApproval": False,
+            "approverGroup": group,
+            "selfApproval": True,
             "timeoutMinutes": minutes,
         }
-        if resource == "production":
+        if staging:
+            expected["environmentId"] = staging_environment
+        elif resource == "production":
             expected.update(environmentId=environment, exclusiveLock=True)
-        # JSON comparison also distinguishes true from 1 in nested lists.
-        if json.dumps(settings, sort_keys=True) != json.dumps(expected, sort_keys=True):
-            raise ValueError("Check protected resource settings")
+        require_match(settings, expected)
+
+
+def require_match(actual: object, expected: dict[str, object]) -> None:
+    # JSON comparison also distinguishes true from 1 in nested lists.
+    if json.dumps(actual, sort_keys=True) != json.dumps(expected, sort_keys=True):
+        raise ValueError("Check effective permissions and protected resource settings")
 
 
 def main() -> None:
@@ -51,7 +86,9 @@ def main() -> None:
     parser.add_argument("snapshot", type=Path)
     parser.add_argument("--definition", required=True, type=int)
     parser.add_argument("--environment", required=True, type=int)
-    parser.add_argument("--approvers", required=True)
+    parser.add_argument("--staging-definition", required=True, type=int)
+    parser.add_argument("--staging-environment", required=True, type=int)
+    parser.add_argument("--approvers", required=True, help="ttk_contributor GUID")
     parser.add_argument("--reservation-seconds", required=True, type=int)
     args = parser.parse_args()
     try:
@@ -63,12 +100,18 @@ def main() -> None:
             record,
             definition=args.definition,
             environment=args.environment,
+            staging_definition=args.staging_definition,
+            staging_environment=args.staging_environment,
             approvers=args.approvers,
             reservation_seconds=args.reservation_seconds,
         )
     except (OSError, ValueError, TypeError, RecursionError):
-        parser.error("Invalid 9C record or protected settings. Review both resources.")
-    print("Offline 9C profile matched. Verify Azure enforcement separately.")
+        parser.error(
+            "Invalid access review. Check ttk_contributor and all three resources."
+        )
+    print(
+        "Offline staging and swap profile matched. Verify Azure enforcement separately."
+    )
 
 
 if __name__ == "__main__":

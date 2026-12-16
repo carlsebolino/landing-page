@@ -73,8 +73,8 @@ documentation. Check package inputs for new templates and static assets.
   [slot test](../tests/test_slot_preparation.py) reads the first JSON block
   in the [slot guide](operations/slot-preparation.md). The
   [production test](../tests/test_production_checks.py) reads the first JSON
-  block after “Configure independent approval (9C)” in the
-  [runbook](operations/release-runbook.md#configure-independent-approval-9c).
+  block after “Configure swap approval (9C)” in the
+  [runbook](operations/release-runbook.md#configure-swap-approval-9c).
   Run both tests after moving a heading, fence or example.
 
 ## Hand off a change
@@ -106,9 +106,11 @@ Use the [open decisions](operations/acceptance.md#release-decisions-still-open)
 and [release runbook](operations/release-runbook.md) before considering rollout.
 Only authorized operators can verify live controls. A local ZIP is for rehearsal.
 
+A `ttk_contributor` member may explicitly approve their own PRs, staging
+requests and swaps. Keep the separate maintainer review for sensitive paths.
 Build once on protected `dev`. Keep the reservation while testing in staging,
 reviewing the two-parent promotion to `main`, retesting the same pinned ZIP,
-obtaining independent approval and verifying both slots. Home must serve HTML.
+obtaining swap approval and verifying both slots. Home must serve HTML.
 A source checkout normally returns 503 from `/healthz`. A deployed package
 must return 200 with the expected build ID and caching disabled.
 

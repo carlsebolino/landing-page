@@ -5,9 +5,11 @@ review copies. The [handoff](acceptance.md) identifies which controls still
 need independent evidence. Start in a separately authorized disposable project
 with a nonproduction slot pair. No production deployment is authorized here.
 
-Build once after a merge into `dev`. Test that package in staging. After the matching merge
-into `main`, repeat the quality checks and obtain independent production approval before
-swapping the already tested staging slot into production.
+Members of [ttk_contributor](branch-governance.md#reviewer-decisions) may
+approve their own PRs, staging builds and production swaps. Build once after
+a merge into `dev`. Queue and approve that build for staging. After the matching
+merge into `main`, repeat the quality checks and approve the swap on both
+production resources. Each decision requires an explicit vote or approval.
 
 Before changing branch controls, use the [Azure Repos administrator guide](branch-governance.md)
 to record existing settings, confirm reviewers and plan restoration.
@@ -16,11 +18,11 @@ to record existing settings, confirm reviewers and plan restoration.
 
 | Owner | Before enabling the next step | If evidence is missing |
 | --- | --- | --- |
-| Repos administrator | Capture existing permissions. Require [automatic build validation](https://learn.microsoft.com/en-us/azure/devops/repos/git/branch-policies?view=azure-devops#set-build-validation) and an independent reviewer on both branches. Add source and staging checks on `main`. | Block completion. Recheck effective rights, target updates and the [policy exports](branch-governance.md#check-policy-exports-offline) including `--staging`. |
+| Repos administrator | Capture existing permissions. Require [automatic build validation](https://learn.microsoft.com/en-us/azure/devops/repos/git/branch-policies?view=azure-devops#set-build-validation) and a `ttk_contributor` vote on both branches, including the author's vote. Add source and staging checks on `main`. | Block completion. Recheck effective rights, target updates and the [policy exports](branch-governance.md#check-policy-exports-offline) including `--staging`. |
 | Pipeline administrator | Separate PR, CI and deployment identities. Protect the reviewed definitions, approved fingerprint, variables, agent pool and [candidate pin](#pin-the-candidate-7c). | Reject an untrusted run or changed digest. Preserve logs and the previous release. |
 | Slot administrator | Prove [isolation](slot-preparation.md) during deployment and [swap warm-up](https://learn.microsoft.com/en-us/azure/app-service/deploy-staging-slots#understand-what-happens-during-a-swap). Verify both identities before the drill. | Freeze writers. Investigate the deployment ID, logs and slot settings before another attempt. |
-| Environment administrator | Configure [external checks](#configure-independent-approval-9c) on production and its service connection. Test denial, timeout and overlapping runs. | Keep production access closed. An environment lock alone cannot cover the earlier staging and PR wait. |
-| Release operator and independent approver | Compare the [review evidence](#configure-independent-approval-9c) after main validation. Retain the decision, journal and [outcome](#swap-and-verify-9d). | On uncertain state, freeze writes and use [9A](#rehearse-recovery-9a). Never retry a swap on a missing response. |
+| Environment administrator | Configure [external checks](#configure-swap-approval-9c) on staging, production and the production service connection. Test denial, timeout and overlapping runs. | Keep production access closed. An environment lock alone cannot cover the earlier staging and PR wait. |
+| Release operator and swap approver | Compare the [review evidence](#configure-swap-approval-9c) after main validation. Retain the decision, journal and [outcome](#swap-and-verify-9d). | On uncertain state, freeze writes and use [9A](#rehearse-recovery-9a). Never retry a swap on a missing response. |
 
 ## Main PR source check (5A)
 
@@ -240,8 +242,13 @@ for the PR checks, independent guard and dev CI together.
    token. It [queries the integrated commit](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-query/get?view=azure-devops-rest-7.1)
    and [checks the completed PR](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-requests/get-pull-request?view=azure-devops-rest-7.1),
    including squash merges. It rejects ambiguous matches, explicit bypass and
-   missing independent approval. Azure policies must enforce the designated
-   reviewer, latest-pusher exclusion, fresh votes and required builds.
+   missing approval. Azure policies must enforce the group vote, sensitive-path
+   rules, fresh votes and required builds. On **TTK Dev build** and **TTK Main
+   promotion**, pin `TTK_CONTRIBUTOR_ID` to the verified Azure DevOps group GUID
+   outside YAML with queue overrides disabled. An author's positive vote counts
+   when Azure's [reviewer data](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-reviewers/list?view=azure-devops-rest-7.1)
+   credits that GUID in `votedFor`. Verify this field on completed PRs in the
+   sandbox. Without matching evidence an author-only approval fails.
 3. Assembly consumes the same job’s approval for that run and SHA, runs the eight
    shared checks through `scripts.pr_checks` to retain sanitized reports, and
    rechecks the checkout before packaging.
@@ -296,7 +303,7 @@ on an independent protected record and an authenticated
    `MANIFEST_SHA256` and `PREVIOUS_RUN` in protected, non-queue-overridable settings
    for the slot pair. Do not obtain the expected digest from the download, the
    PR, a candidate-controlled log line or a moving branch. Keep the record unchanged
-   while reserved. Archive it with the independent approval and audit trail.
+   while reserved. Archive it with the recorded approval and audit trail.
 3. Reuse the trusted 7B variables. Pin the distinct `STAGING_DEFINITION_ID`,
    `STAGING_GATE_DEFINITION_ID` and `PROMOTION_DEFINITION_ID` and the environment
    IDs `STAGING_ENVIRONMENT_ID` and `PRODUCTION_ENVIRONMENT_ID` outside the checkout.
@@ -380,11 +387,24 @@ and the previous production identity is healthy. Never edit SQLite by hand.
 
 ### Deploy and probe staging (8C and 8D)
 
-1. Register [staging.yml](../../pipelines/staging.yml) separately for the
-   `staging` environment. Use the protected manual definition and the pinned
-   dev commit. The job downloads only the selected dev run. It verifies the
-   successful CI record, manifest, ZIP, inventory, reports and locks, acquires
-   the reservation and checks the previous production marker. It repeats
+Register [staging.yml](../../pipelines/staging.yml) as **TTK Staging**.
+Before enabling **Queue builds**, restrict the `staging` environment and
+`thread-staging` connection to **TTK Staging** and protected `refs/heads/dev`.
+Reject unknown branch protection. In **staging → Approvals and checks** select
+`ttk_contributor`, allow members to approve their own runs and set a timeout within the evidence
+lifetime. Prove that branch checks on the connection and protected pool block
+untrusted runs even if the submitted YAML omits the environment. Keep the
+queue closed until the [access checks](branch-governance.md#limit-access-to-this-repository-and-its-pipelines) pass.
+
+One member queues **TTK Staging** on `dev` with the [fixed inputs](#pin-the-candidate-7c).
+The requester or another member compares the run ID, commit and digest to
+the protected record before approving the build. A rejection or timeout must leave both slots unchanged.
+This decision covers staging only.
+
+1. The job downloads only the selected dev run. It verifies the pinned
+   dev commit, successful CI record, manifest, ZIP, inventory, reports and
+   locks. It acquires the reservation and checks the previous production
+   marker. It repeats
    integrity checks under the lock before uploading the same ZIP to staging.
 2. [Slot operations](../../scripts/slots.py) require a deployment ID and read
    [that deployment's log](https://learn.microsoft.com/en-us/cli/azure/webapp/log/deployment#az-webapp-log-deployment-show).
@@ -514,7 +534,7 @@ Use expand-and-contract changes. Apply the approved migration once under the
 reservation before the dependent swap, separately from startup. A slot swap
 leaves the schema in place. Never automate a destructive database rollback.
 
-#### Configure independent approval (9C)
+#### Configure swap approval (9C)
 
 Keep the definitions disabled until a separately authorized sandbox passes
 [9A](#rehearse-recovery-9a) and the checks below. Install the reviewed
@@ -524,7 +544,7 @@ both staging and promotion. Drain any older reservation before upgrading.
 
 1. An Azure administrator opens **Pipelines → Environments → production →
    Approvals and checks**. Add [approval and branch control](https://learn.microsoft.com/en-us/azure/devops/pipelines/process/approvals?view=azure-devops).
-   Choose independent release approvers, disable approvals of their own runs,
+   Choose `ttk_contributor`, allow members to approve their own runs,
    allow only protected `refs/heads/main` and fail on unknown protection.
    Set a timeout shorter than the reservation. Allow time for all checks,
    verification and recovery before the earlier journal or evidence deadline.
@@ -533,9 +553,10 @@ both staging and promotion. Drain any older reservation before upgrading.
    [environment pipeline permissions](https://learn.microsoft.com/en-us/azure/devops/pipelines/process/environments?view=azure-devops)
    to the reviewed main definition. Under **Project settings → Service
    connections → thread-production**, restrict [pipeline permissions](https://learn.microsoft.com/en-us/azure/devops/pipelines/policies/permissions?view=azure-devops#set-service-connection-security)
-   to that same definition and require the same independent approval and branch
-   controls. Review inherited rights, check bypass, queue overrides and group
-   membership. Never grant contributors administration or production access.
+   to that same definition. Require `ttk_contributor` approval, enable
+   self-approval and apply the same branch controls. The PR author or
+   staging requester may approve both production checks after revalidation. Review inherited rights, check bypass, queue overrides and group
+   membership. Members approve the swap. Only the pipeline identity can execute it.
 3. After 8F, the protected job publishes `promotion-review/review.json`.
    Compare the printed SHA-256 with the download. Check the PR, source and
    merge SHAs, tree, dev and promotion run IDs, manifest and ZIP hashes, old
@@ -556,8 +577,35 @@ permissions into this redacted format. The numbers and group GUID below are
 fixtures. Compare with independently approved values. This check cannot
 authenticate an export, inspect group membership or grant approval.
 
+Use the same independently verified `ttk_contributor` GUID as the branch
+review. Record effective access for each member, including inherited grants.
+List every definition they can queue. Count creation, editing, deletion and
+permission changes as pipeline modification. Check queue overrides and
+administration or bypass of checks separately. Record the staging deployment
+definition ID, distinct from the PR staging gate. Older production-only
+records lack this evidence and must be collected again.
+
 ```json
 {
+  "ttk_contributor": {
+    "groupId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    "canViewRuns": true,
+    "queueDefinitions": [9],
+    "canModifyPipelines": false,
+    "canOverrideInputs": false,
+    "canManageOrBypassChecks": false
+  },
+  "staging": {
+    "environmentId": 6,
+    "allowedPipelines": [9],
+    "openAccess": false,
+    "branch": "refs/heads/dev",
+    "requireProtected": true,
+    "allowUnknownProtection": false,
+    "approverGroup": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    "selfApproval": true,
+    "timeoutMinutes": 10
+  },
   "production": {
     "environmentId": 5,
     "exclusiveLock": true,
@@ -567,7 +615,7 @@ authenticate an export, inspect group membership or grant approval.
     "requireProtected": true,
     "allowUnknownProtection": false,
     "approverGroup": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-    "selfApproval": false,
+    "selfApproval": true,
     "timeoutMinutes": 10
   },
   "thread-production": {
@@ -577,14 +625,14 @@ authenticate an export, inspect group membership or grant approval.
     "requireProtected": true,
     "allowUnknownProtection": false,
     "approverGroup": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-    "selfApproval": false,
+    "selfApproval": true,
     "timeoutMinutes": 10
   }
 }
 ```
 
 ```text
-python -m scripts.production_checks review.json --definition 8 --environment 5 --approvers aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa --reservation-seconds 3600
+python -m scripts.production_checks review.json --definition 8 --environment 5 --staging-definition 9 --staging-environment 6 --approvers aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa --reservation-seconds 3600
 ```
 
 #### Swap and verify (9D)
@@ -628,6 +676,7 @@ evidence. Preserve the journal and inspect the actual pair before proceeding.
 
 ## 2. Reserve and validate staging
 
+- Require [explicit build approval](#deploy-and-probe-staging-8c-and-8d) before deployment.
 - Acquire one shared exclusive lock before any staging write. Bind the reservation to the
   candidate's repository, commit, build run and digest. Reject stale or superseded runs.
   Download by explicit run ID and verify the manifest and checksum. Pin retries to that same
@@ -655,7 +704,7 @@ evidence. Preserve the journal and inspect the actual pair before proceeding.
 
 ## 4. Approve, swap and recover
 
-- Require independent production approval outside editable YAML after revalidation. Present
+- Require explicit production approval outside editable YAML after revalidation. Present
   the merge and source commits, run ID, digest, test, coverage, security and staging results.
   Restrict production access to the authorized protected-`main` pipeline. Use least privilege,
   protected variables and workload identity federation where supported. Keep validation,
