@@ -30,7 +30,7 @@ and any verification or team documentation updates still pending.
 For pipeline changes, read the [release runbook](docs/operations/release-runbook.md)
 and [acceptance record](docs/operations/acceptance.md). Keep PR jobs isolated.
 Build once on protected `dev` and retest the pinned package on `main`. Never
-replace external approval with a YAML variable or clear an uncertain reservation.
+replace external approval with a YAML variable or retry an uncertain swap. Check retained staging evidence and live slot identity.
 Use offline fixtures unless the operator explicitly authorizes a sandbox rollout.
 
 For review evidence, follow the [handoff](docs/operations/acceptance.md).

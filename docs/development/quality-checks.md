@@ -80,4 +80,4 @@ Check the [hook configuration](setup.md#enable-pre-commit-checks) once per
 clone. When a PR reports a case such as `test_chapter_12`, the suffix is a
 report index. Run `python -m pytest -q tests/test_site.py::test_chapter`
 locally to see the parameter values. If reports are missing, inspect the
-guard and environment setup before assuming pytest ran.
+proposed merge and environment setup before assuming pytest ran.

@@ -14,7 +14,7 @@ from http.client import HTTPConnection
 from pathlib import Path, PurePosixPath
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-from scripts import artifact, locks, pr_guard
+from scripts import artifact, git_checks, locks
 
 PACKAGES = Path(".python_packages/lib/site-packages")
 MARKER = "build-id.txt"
@@ -73,7 +73,9 @@ def application_files(root: Path) -> dict[str, Path]:
     """Use the same Git input boundary for CI, local assembly and retesting."""
 
     def git(*args: str) -> bytes:
-        return pr_guard.git("-C", str(root), *args, "--", "main.py", "config.py", "app")
+        return git_checks.git(
+            "-C", str(root), *args, "--", "main.py", "config.py", "app"
+        )
 
     # Deliberately omit --exclude-standard so ignored sources cannot mask omissions.
     if git("ls-files", "--others", "--exclude=**/__pycache__/*.pyc", "-z"):

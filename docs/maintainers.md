@@ -65,10 +65,8 @@ documentation. Check package inputs for new templates and static assets.
 - For a hook failure, inspect the staged diff for pre-commit and the outgoing
   commit for pre-push. An unstaged correction changes neither. See
   [hook setup and troubleshooting](development/setup.md#enable-pre-commit-checks).
-- Coordinate changes to protected validation files with the validation owner
-  and pipeline administrator. The [PR guard](../scripts/pr_guard.py) compares
-  a fingerprint over paths, modes and Git objects. Even a new root file can
-  affect it. Follow the [validation runbook](operations/release-runbook.md#pull-request-build-validation-5b-and-5c).
+- Inspect YAML, scripts, locks and test configuration before voting. PRs
+  control their own YAML. Follow the [validation runbook](operations/release-runbook.md#pull-request-build-validation-5b-and-5c).
 - Treat two documentation examples as test inputs. The
   [slot test](../tests/test_slot_preparation.py) reads the first JSON block
   in the [slot guide](operations/slot-preparation.md). The
@@ -106,15 +104,15 @@ Use the [open decisions](operations/acceptance.md#release-decisions-still-open)
 and [release runbook](operations/release-runbook.md) before considering rollout.
 Only authorized operators can verify live controls. A local ZIP is for rehearsal.
 
-A `ttk_contributor` member may explicitly approve their own PRs, staging
-requests and swaps. Keep the separate maintainer review for sensitive paths.
-Build once on protected `dev`. Keep the reservation while testing in staging,
-reviewing the two-parent promotion to `main`, retesting the same pinned ZIP,
-obtaining swap approval and verifying both slots. Home must serve HTML.
+Only a maintainer can supply the required PR vote, including on their own PR.
+Keep [deployment approvals](features/pipeline-access.md) separate. Build once
+on dev and retest the same ZIP after a two-parent merge into main. Compare
+the retained staging report and both live identities under the shared lock.
+Home must serve HTML.
 A source checkout normally returns 503 from `/healthz`. A deployed package
 must return 200 with the expected build ID and caching disabled.
 
-If slot identity or a swap result is uncertain, freeze writes, retain the
-reservation and hand the evidence to the release operator for
+If slot identity or a swap result is uncertain, freeze both pipelines
+and hand the evidence to the release operator for
 [recovery](operations/release-runbook.md#rehearse-recovery-9a). Never retry a
 swap blindly.

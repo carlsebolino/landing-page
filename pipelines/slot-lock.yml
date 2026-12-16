@@ -1,0 +1,12 @@
+# Azure checks all resources in the stage before dispatching any job.
+# Attach the shared Exclusive lock to this environment outside YAML.
+jobs:
+  - deployment: LockSlots
+    environment: thread-slots
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+            - checkout: none
+            - download: none
+            - bash: echo "Slot pair locked for this stage"

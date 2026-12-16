@@ -14,7 +14,7 @@ from zipfile import ZipFile, ZipInfo
 
 import pytest
 
-from scripts import locks, package, pr_guard
+from scripts import git_checks, locks, package
 
 # Original export SHA-256 values recorded at the Phase 11A checkpoint.
 ASSETS = {
@@ -36,8 +36,8 @@ def checkout() -> Iterator[Path]:
             if key.startswith("GIT_"):
                 local.delenv(key)
         local.chdir(folder)
-        pr_guard.git("init", "-q")
-        pr_guard.git("config", "core.autocrlf", "false")
+        git_checks.git("init", "-q")
+        git_checks.git("config", "core.autocrlf", "false")
         for name in package.REQUIRED | {"requirements.txt", "locks/linux-runtime.txt"}:
             dest = Path(name)
             dest.parent.mkdir(parents=True, exist_ok=True)
@@ -54,7 +54,7 @@ def checkout() -> Iterator[Path]:
         ):
             Path(extra).parent.mkdir(exist_ok=True)
             Path(extra).touch()
-        pr_guard.git("add", ".")
+        git_checks.git("add", ".")
         local.setattr(locks, "ROOT", Path(folder))
         yield Path(folder)
 
@@ -183,17 +183,17 @@ def test_bad_input_stops_before_install(
 ) -> None:
     name = "app/templates/base.html"
     if case == "missing":
-        pr_guard.git("rm", "-q", "-f", name)
+        git_checks.git("rm", "-q", "-f", name)
     elif case == "untracked":
-        pr_guard.git("rm", "--cached", "-q", "-f", name)
+        git_checks.git("rm", "--cached", "-q", "-f", name)
     elif case == "ignored":
         Path("app/static/css/ignored.css").touch()
     elif case == "unexpected":
         Path("app/static/assets/images/screenshot.png").touch()
-        pr_guard.git("add", "app")
+        git_checks.git("add", "app")
     elif case == "symlink":
-        oid = pr_guard.git("rev-parse", ":" + name).decode().strip()
-        pr_guard.git("update-index", "--cacheinfo", "120000", oid, name)
+        oid = git_checks.git("rev-parse", ":" + name).decode().strip()
+        git_checks.git("update-index", "--cacheinfo", "120000", oid, name)
     else:
         Path(name).write_bytes(b"changed")
     output = checkout / "bad.zip"

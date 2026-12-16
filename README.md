@@ -73,7 +73,7 @@ and [Flask tests explained](https://chatgpt.com/space/page_aff4ad7d9480819196d36
 - [Windows setup](docs/development/setup.md) · [Linux setup](docs/development/setup.md#linux-setup)
 - [Enable and test Git hooks](docs/development/setup.md#enable-pre-commit-checks)
 - [Run all local quality checks](docs/development/setup.md#run-local-quality-checks)
-- [Pull request validation and tamper tests](docs/operations/release-runbook.md#pull-request-build-validation-5b-and-5c)
+- [Pull request validation and reports](docs/operations/release-runbook.md#pull-request-build-validation-5b-and-5c)
 - [Build once on dev and promote the same ZIP](docs/operations/release-runbook.md#build-once-on-protected-dev-7b)
 - [Independent checkout walkthrough](docs/development/setup.md#independent-checkout-walkthrough)
 - [Phase 11J handoff](docs/operations/acceptance.md#phase-11j-handoff) · [Phase 10 evidence](docs/operations/acceptance.md#phase-10-handoff) · [25 acceptance scenarios](docs/operations/acceptance.md#acceptance-criteria-in-original-order)
@@ -87,13 +87,12 @@ and [Flask tests explained](https://chatgpt.com/space/page_aff4ad7d9480819196d36
 
 ## Release path
 
-Open a feature PR into `dev`. [ttk_contributor](docs/features/pipeline-access.md)
-members can approve their own PRs, staging builds and production swaps.
-Build once after merge. Queue the pinned ZIP for staging and explicitly approve
-the run. Reserve the slot pair and test the ZIP. Promote the recorded `dev`
-source through a two-parent PR merge to `main`. Recheck the same ZIP before
-approving the swap on both production resources. Verify health and keep the
-reservation through recovery. Pipeline edits still require maintainer review.
+Follow the [basic Azure deployment guide](docs/features/azure-deployment.md).
+One **TTK PR checks** pipeline runs the eight checks on both branches.
+Every PR requires a `TTK_Maintainers` vote. A maintainer can approve their
+own PR. Squash into `dev`, build once and queue that run for staging.
+Promote the staged commit through a Basic merge to `main`. Retest the same
+ZIP and approve production separately. A replaced staging build blocks the swap.
 
 **Azure rollout remains unverified.** Administrators own the
 [branch policies](docs/operations/branch-governance.md), [slot setup](docs/operations/slot-preparation.md)

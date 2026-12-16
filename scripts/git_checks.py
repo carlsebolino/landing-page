@@ -1,11 +1,9 @@
-"""Run an independently pinned copy with python -I -S in a clean policy checkout."""
+"""Git operations and Azure Repos proposed-merge checks."""
 
-import hashlib
 import os
 import re
 import shutil
 import subprocess
-import sys
 from uuid import UUID
 
 
@@ -18,29 +16,6 @@ def git(*args: str) -> bytes:
     )
 
 
-def fingerprint() -> str:
-    """Bind paths, modes and object IDs without loading files from the PR."""
-    digest = hashlib.sha256()
-    for entry in git("ls-tree", "-rz", "--full-tree", "HEAD").split(b"\0"):
-        if not entry:
-            continue
-        metadata, path = entry.split(b"\t", 1)
-        if metadata.split()[0] not in (b"100644", b"100755"):
-            raise SystemExit("Links and submodules require a separate safety review.")
-        # Keep new root-level tool configs and Python module shadows in scope.
-        if path.startswith((b"app/", b"docs/", b".vscode/")) or path in {
-            b"main.py",
-            b"config.py",
-            b"README.md",
-            b"AGENTS.md",
-        }:
-            continue
-        if re.fullmatch(rb"tests/test_[a-zA-Z0-9_]+\.py", path):
-            continue
-        digest.update(entry + b"\0")
-    return digest.hexdigest()
-
-
 def validate() -> None:
     env = os.environ
     pr = env["SYSTEM_PULLREQUEST_PULLREQUESTID"]
@@ -50,6 +25,8 @@ def validate() -> None:
     repository = UUID(env["VALIDATOR_REPOSITORY_ID"])
     if not (
         env["BUILD_REASON"] == "PullRequest"
+        and env["BUILD_REPOSITORY_PROVIDER"] == "TfsGit"
+        and UUID(env["SYSTEM_TEAMPROJECTID"]) == UUID(env["VALIDATOR_PROJECT_ID"])
         and repository.int
         and repository == UUID(env["BUILD_REPOSITORY_ID"])
         and re.fullmatch(r"[1-9][0-9]*", pr)
@@ -67,18 +44,11 @@ def validate() -> None:
         "rev-parse", "HEAD^2^{tree}"
     ):
         raise SystemExit("Promotion changes the dev tree.")
-    if fingerprint() != env["VALIDATOR_CONTROLS_SHA256"]:
-        raise SystemExit("Validation controls differ from the approved fingerprint.")
-    print(f"Verified validation controls for PR {pr} merge {merge}.")
+    print(f"Verified PR {pr} merge {merge}.")
 
 
 if __name__ == "__main__":
     try:
-        if sys.argv[1:] == ["--fingerprint"]:
-            print(fingerprint())
-        elif len(sys.argv) == 1:
-            validate()
-        else:
-            raise SystemExit("Unexpected validator arguments.")
+        validate()
     except (KeyError, ValueError, OSError, subprocess.CalledProcessError):
         raise SystemExit("Cannot verify PR context or Git objects.") from None

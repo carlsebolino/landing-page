@@ -1,4 +1,4 @@
-"""Standalone main policy check. Run only an independently protected copy."""
+"""Check the active dev to main PR against Azure Repos metadata."""
 
 import json
 import os

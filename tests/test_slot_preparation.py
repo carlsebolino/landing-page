@@ -82,7 +82,7 @@ def test_reject_bad_host_pins(host: str) -> None:
 
 def test_service_connections_match_the_reviewed_deployment_jobs() -> None:
     pipelines = GUIDE.parents[2] / "pipelines"
-    for name in ("pr", "dev", "download", "staging", "main"):
+    for name in ("pr", "dev", "download", "evidence", "slot-lock", "staging", "main"):
         definition = yaml.safe_load(
             (pipelines / f"{name}.yml").read_text(encoding="utf-8")
         )
@@ -93,8 +93,8 @@ def test_service_connections_match_the_reviewed_deployment_jobs() -> None:
         assert source.count("thread-production") == int(production)
         assert source.count('"azureSubscription"') == int(staging or production)
         if staging or production:
-            stage = definition if staging else definition["stages"][-1]
-            job = stage["jobs"][0]
+            stage = definition["stages"][-1]
+            job = stage["jobs"][-1]
             assert job["environment"] == ("staging" if staging else "production")
             steps = job["strategy"]["runOnce"]["deploy"]["steps"]
             connections = [

@@ -6,13 +6,18 @@ trigger:
       - main
 pr: none
 
+variables:
+  - group: TTK-Shared
+  - group: TTK-Production
+
+pool:
+  vmImage: ubuntu-24.04
+
 stages:
   - stage: Validate
     condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), eq(variables['Build.Reason'], 'IndividualCI'))
     jobs:
       - job: CheckMerge
-        pool:
-          vmImage: ubuntu-24.04
         steps:
           - checkout: self
             clean: true
@@ -23,7 +28,7 @@ stages:
             inputs:
               versionSpec: '3.12'
               architecture: x64
-          - template: download.yml
+          - template: evidence.yml
           - bash: |
               set -euo pipefail
               python -m venv "$AGENT_TEMPDIRECTORY/main-venv"
@@ -40,63 +45,46 @@ stages:
             inputs:
               targetPath: $(Agent.TempDirectory)/main-results
               artifact: main-validation
-      - job: ConfirmStaging
-        dependsOn: CheckMerge
-        condition: and(succeeded(), eq(dependencies.CheckMerge.result, 'Succeeded'))
-        pool: thread-release
-        steps:
-          - checkout: none
-          - task: DownloadPipelineArtifact@2
-            displayName: Read the isolated validation evidence from this run
-            inputs:
-              buildType: current
-              artifactName: main-validation
-              targetPath: $(Agent.TempDirectory)/main-results
-          - bash: .venv/bin/python -B -m scripts.release qualify
-            workingDirectory: /opt/thread-release
-            displayName: Bind completed PR, staging evidence and promotion run
-            env:
-              SYSTEM_ACCESSTOKEN: $(System.AccessToken)
-            target:
-              commands: restricted
-              settableVariables: none
-          - task: PublishPipelineArtifact@1
-            displayName: Present verified evidence for swap approval
-            inputs:
-              targetPath: $(Agent.TempDirectory)/promotion-review
-              artifact: promotion-review
 
   - stage: Production
     dependsOn: Validate
     condition: and(succeeded(), eq(dependencies.Validate.result, 'Succeeded'), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
     lockBehavior: sequential
     jobs:
+      - template: slot-lock.yml
       - deployment: Promote
-        pool: thread-release
+        dependsOn: LockSlots
         environment: production
         strategy:
           runOnce:
             deploy:
               steps:
-                - checkout: none
                 - download: none
-                - template: download.yml
+                - checkout: self
+                  clean: true
+                  fetchDepth: 0
+                  persistCredentials: false
+                  submodules: false
+
+                - task: UsePythonVersion@0
+                  inputs:
+                    versionSpec: '3.12'
+                    architecture: x64
+
+                - template: evidence.yml
                 - task: DownloadPipelineArtifact@2
                   displayName: Read this run's promotion review
                   inputs:
                     buildType: current
-                    artifactName: promotion-review
-                    targetPath: $(Agent.TempDirectory)/promotion-review
+                    artifactName: main-validation
+                    targetPath: $(Agent.TempDirectory)/main-results
                 - task: AzureCLI@2
                   displayName: Recheck the approved release, swap once and verify
                   inputs:
                     azureSubscription: thread-production
                     scriptType: bash
                     scriptLocation: inlineScript
-                    workingDirectory: /opt/thread-release
-                    inlineScript: .venv/bin/python -B -m scripts.release swap
-                  env:
-                    SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+                    inlineScript: python -B -m scripts.release swap
                   target:
                     commands: restricted
                     settableVariables: none

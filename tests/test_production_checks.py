@@ -53,7 +53,7 @@ def check_cli(path: Path) -> None:
                 "6",
                 "--approvers",
                 GUID,
-                "--reservation-seconds",
+                "--evidence-ttl-seconds",
                 "3600",
             ],
             check=False,
@@ -75,7 +75,7 @@ def review(record: object) -> None:
         staging_definition=9,
         staging_environment=6,
         approvers=GUID,
-        reservation_seconds=3600,
+        evidence_ttl_seconds=3600,
     )
 
 
@@ -134,5 +134,15 @@ def test_staging_requires_separate_protected_resource() -> None:
         with pytest.raises(ValueError):
             review(record)
     del record["staging"]
+    with pytest.raises(ValueError):
+        review(record)
+
+
+@pytest.mark.parametrize(
+    "drift", [{"exclusiveLock": False}, {"openAccess": True}, {"allowedPipelines": [8]}]
+)
+def test_shared_slot_lock(drift: dict[str, object]) -> None:
+    record = json.loads(EXAMPLE)
+    record["thread-slots"].update(drift)
     with pytest.raises(ValueError):
         review(record)

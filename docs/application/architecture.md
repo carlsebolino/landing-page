@@ -71,8 +71,8 @@ its feature guide under `docs/features/`.
    [package.py](../../scripts/package.py) and run the
    [package tests](../../tests/test_package.py). A file in the right folder
    can still fail packaging if it is missing from the reviewed inputs.
-   Coordinate changes to protected scripts and paths with the
-   [validation owner](../operations/release-runbook.md#configure-the-test-project).
+   Have a [maintainer](../operations/branch-governance.md#sensitive-file-ownership)
+   review changes to validation scripts and paths.
 
 ## Media and packaging
 

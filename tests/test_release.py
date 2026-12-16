@@ -22,10 +22,10 @@ import yaml  # type: ignore[import-untyped]
 
 from scripts import (
     dev_build,
+    git_checks,
     locks,
     package,
     pr_checks,
-    pr_guard,
     promotion,
     provenance,
     release,
@@ -74,7 +74,7 @@ def candidate(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[Path, Pin]]:
         reservation.initialize(root / "journal")
         for key, value in {
             "VALIDATOR_PROJECT_ID": PROJECT,
-            "TTK_CONTRIBUTOR_ID": GROUP,
+            "TTK_MAINTAINERS_ID": GROUP,
             "VALIDATOR_REPOSITORY_ID": REPO,
             "DEV_DEFINITION_ID": "7",
             "EVIDENCE_TTL_SECONDS": "3600",
@@ -100,7 +100,7 @@ def candidate(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[Path, Pin]]:
         (folder / "runtime.cdx.json").write_text(
             json.dumps({"metadata": {"component": component}})
         )
-        with patch.object(pr_guard, "git", return_value=RUN.tree.encode()):
+        with patch.object(git_checks, "git", return_value=RUN.tree.encode()):
             provenance.write(folder, RUN.run, RUN.commit)
         pin = Pin(RUN, sha(folder / "manifest.json"))
         with patch.object(validate_main_pr, "lookup", side_effect=lookup):
@@ -694,7 +694,7 @@ def test_main_retests_without_rebuilding(
         return int(fault == "quality")
 
     with (
-        patch.object(pr_guard, "git", side_effect=git),
+        patch.object(git_checks, "git", side_effect=git),
         patch.object(dev_build, "check_checkout") as checkout,
         patch.object(pr_checks, "run", side_effect=checks),
         patch.object(package, "verify") as verify,
@@ -731,69 +731,59 @@ def test_pipelines_pin_download_and_protected_swap() -> None:
     assert (
         not inputs["allowFailedBuilds"] and not inputs["allowPartiallySucceededBuilds"]
     )
+    evidence = pipeline("evidence")["steps"]
+    assert isinstance(evidence, list)
+    smoke, gate, download = evidence
+    assert smoke["inputs"]["definition"] == "$(STAGING_DEFINITION_ID)"
+    assert smoke["inputs"]["branchName"] == "refs/heads/dev"
+    assert gate["env"] == {
+        "STAGING_RUN": "$(smoke.BuildNumber)",
+        "SYSTEM_ACCESSTOKEN": "$(System.AccessToken)",
+    }
+    assert gate["target"]["settableVariables"] == ["DEV_RUN"]
+    assert download == {"template": "download.yml"}
     staging = pipeline("staging")
-    assert staging["trigger"] == "none" and "thread-production" not in str(staging)
-    jobs = staging["jobs"]
-    assert isinstance(jobs, list)
-    assert staging["pr"] == "none" and len(jobs) == 1
-    assert jobs[0]["environment"] == "staging" and jobs[0]["pool"] == "thread-release"
-    assert "eq(variables['Build.Reason'], 'Manual')" in jobs[0]["condition"]
-    assert (
-        "eq(variables['Build.SourceBranch'], 'refs/heads/dev')" in jobs[0]["condition"]
-    )
-    steps = jobs[0]["strategy"]["runOnce"]["deploy"]["steps"]
-    assert steps[3]["inputs"]["azureSubscription"] == "thread-staging"
-    assert steps[0] == {"checkout": "none"} and steps[1] == {"download": "none"}
-    assert steps[-1]["condition"] == "succeededOrFailed()"
-    assert (
-        steps[-1]["inputs"]["targetPath"] == "$(Agent.TempDirectory)/staging-smoke.json"
-    )
     main = pipeline("main")
+    assert staging["trigger"] == "none" and "thread-production" not in str(staging)
     assert main["trigger"] == {"batch": False, "branches": {"include": ["main"]}}
-    stages = main["stages"]
-    assert isinstance(stages, list)
-    check, prod = stages
-    hosted, protected = check["jobs"]
-    assert "SYSTEM_ACCESSTOKEN" not in str(hosted)
-    assert hosted["steps"][-1]["inputs"]["artifact"] == "main-validation"
-    assert protected["dependsOn"] == "CheckMerge"
-    assert "eq(dependencies.CheckMerge.result, 'Succeeded')" in protected["condition"]
-    assert protected["steps"][0] == {"checkout": "none"}
-    assert protected["steps"][1]["inputs"] == {
-        "buildType": "current",
-        "artifactName": "main-validation",
-        "targetPath": "$(Agent.TempDirectory)/main-results",
-    }
-    assert "eq(dependencies.Validate.result, 'Succeeded')" in prod["condition"]
-    assert "thread-production" not in str(check)
-    assert (
-        prod["dependsOn"] == "Validate"
-        and prod["jobs"][0]["environment"] == "production"
-    )
-    assert "scripts.release swap" in str(prod) and "scripts.release stage" not in str(
-        main
-    )
     assert "scripts.dev_build" not in str(main)
-    assert protected["steps"][-1]["inputs"]["artifact"] == "promotion-review"
-    assert prod["lockBehavior"] == "sequential"
-    steps = prod["jobs"][0]["strategy"]["runOnce"]["deploy"]["steps"]
-    assert steps[:3] == [
-        {"checkout": "none"},
-        {"download": "none"},
-        {"template": "download.yml"},
-    ]
-    assert steps[3]["inputs"] == {
-        "buildType": "current",
-        "artifactName": "promotion-review",
-        "targetPath": "$(Agent.TempDirectory)/promotion-review",
-    }
-    assert steps[4]["inputs"]["azureSubscription"] == "thread-production"
-    assert (
-        steps[4]["inputs"]["inlineScript"]
-        == ".venv/bin/python -B -m scripts.release swap"
-    )
-    assert steps[5]["condition"] == "succeededOrFailed()"
-    assert steps[5]["inputs"]["artifact"] == "swap-outcome"
+    for name in ["staging", "main", "pr", "dev"]:
+        assert pipeline(name)["pool"] == {"vmImage": "ubuntu-24.04"}
+    assert "thread-slots" in str(pipeline("slot-lock"))
+    for config, env, group in [
+        (staging, "staging", "TTK-Staging"),
+        (main, "production", "TTK-Production"),
+    ]:
+        variables = config["variables"]
+        assert isinstance(variables, list)
+        assert variables[:2] == [{"group": "TTK-Shared"}, {"group": group}]
+        stages = config["stages"]
+        assert isinstance(stages, list)
+        stage = stages[-1]
+        assert stage["lockBehavior"] == "sequential"
+        lock, job = stage["jobs"]
+        assert lock == {"template": "slot-lock.yml"}
+        assert job["environment"] == env and job["dependsOn"] == "LockSlots"
+        steps = job["strategy"]["runOnce"]["deploy"]["steps"]
+        assert steps[0] == {"download": "none"}
+        assert steps[1]["checkout"] == "self" and not steps[1]["persistCredentials"]
+        assert steps[-2]["inputs"]["azureSubscription"] == "thread-" + env
+        assert steps[-1]["condition"] == "succeededOrFailed()"
+        if env == "production":
+            assert "eq(dependencies.Validate.result, 'Succeeded')" in stage["condition"]
+            assert stage["dependsOn"] == "Validate"
+            assert "thread-production" not in str(stages[0])
+            assert "scripts.release validate" in str(stages[0])
+            assert {"template": "evidence.yml"} in steps
+            assert steps[-3]["inputs"]["buildType"] == "current"
+            assert "scripts.release swap" in str(steps)
+        else:
+            assert (
+                "Manual" in stage["condition"]
+                and "refs/heads/dev" in stage["condition"]
+            )
+            assert {"template": "download.yml"} in steps
+            assert "scripts.release stage" in str(steps)
 
 
 @pytest.mark.parametrize(
@@ -831,13 +821,22 @@ def test_completed_pr_evidence(pair: Pair, fault: str) -> None:
             "mergeStrategy": "squash" if fault == "strategy" else "noFastForward",
         },
         "createdBy": {"id": author},
-        "reviewers": [{"id": author if fault == "author" else PROJECT, "vote": 10}],
+        "reviewers": [
+            {
+                "id": author,
+                "vote": 10,
+                "votedFor": [{"id": PROJECT if fault == "author" else GROUP}],
+            }
+        ],
     }
     if fault == "fork":
         pr["forkSource"] = {}
     pair.stage()
     slots.gate(pair.db, pair.pin, 17, RUN.commit, RUN.tree)
-    with patch.object(dev_build, "merged_pr", return_value=pr):
+    with (
+        patch.object(dev_build, "merged_pr", return_value=pr),
+        patch.object(dev_build, "approved_policy", return_value=True),
+    ):
         if fault:
             with pytest.raises(ValueError):
                 slots.qualify(
@@ -863,8 +862,8 @@ def test_completed_pr_evidence(pair: Pair, fault: str) -> None:
         "SYSTEM_STAGEATTEMPT",
         "BUILD_SOURCEBRANCH",
         "BUILD_BUILDID",
-        "MANIFEST_SHA256",
-        "PREVIOUS_RUN",
+        "BUILD_REPOSITORY_ID",
+        "SYSTEM_TEAMPROJECTID",
         "SYSTEM_PULLREQUEST_PULLREQUESTID",
     ],
 )
@@ -875,9 +874,6 @@ def test_unauthorized_production_job_leaves_slots_unchanged(
     pair.qualify()
     env = {
         "DEV_RUN": RUN.run,
-        "DEV_COMMIT": RUN.commit,
-        "DEV_TREE": RUN.tree,
-        "MANIFEST_SHA256": pair.pin.manifest,
         "BUILD_REPOSITORY_ID": REPO,
         "BUILD_REPOSITORY_PROVIDER": "TfsGit",
         "SYSTEM_TEAMPROJECTID": PROJECT,
@@ -892,9 +888,8 @@ def test_unauthorized_production_job_leaves_slots_unchanged(
         "PROMOTION_DEFINITION_ID": "8",
         "ENVIRONMENT_ID": "5",
         "PRODUCTION_ENVIRONMENT_ID": "5",
-        "PREVIOUS_RUN": "700",
     }
-    env[bad] = "999"
+    env[bad] = "0"
     with patch.dict(os.environ, env), pytest.raises(ValueError):
         release.run("swap")
     assert pair.writes == ["deploy"] and pair.live["production"] == "700"
@@ -951,7 +946,7 @@ def test_real_merge_uses_recorded_source_when_dev_advances(checkout: Pair) -> No
     pair = checkout
 
     def git(*args: str) -> str:
-        return pr_guard.git(*args).decode().strip()
+        return git_checks.git(*args).decode().strip()
 
     git("init", "-q", "-b", "main")
     git("config", "user.name", "Offline fixture")
@@ -1002,11 +997,9 @@ def test_real_merge_uses_recorded_source_when_dev_advances(checkout: Pair) -> No
         main_reports(output)
         return 0
 
-    env = release_env(pair) | {
-        "DEV_COMMIT": source,
-        "DEV_TREE": tree,
+    env = release_env() | {
         "BUILD_SOURCEVERSION": source,
-        "VALIDATOR_CONTROLS_SHA256": pr_guard.fingerprint(),
+        "STAGING_RUN": "801",
     }
     with (
         patch.object(validate_main_pr, "lookup", side_effect=metadata),
@@ -1014,14 +1007,19 @@ def test_real_merge_uses_recorded_source_when_dev_advances(checkout: Pair) -> No
         patch.object(pr_checks, "run", side_effect=checks),
         patch.object(package, "verify") as verify,
         patch.object(package, "build") as build,
-        patch.object(slots, "reserve", wraps=reservation.reserve) as reserve,
+        patch.object(dev_build, "approved_policy", return_value=True),
+        patch.object(slots, "production_build", return_value="700"),
         patch.dict(os.environ, env),
     ):
+        git("update-ref", "HEAD", source)
         release.run("stage")
+        root = pair.folder.parent
+        (root / "smoke").mkdir()
+        shutil.copy(root / "staging-smoke.json", root / "smoke")
+        git("update-ref", "HEAD", merge)
         os.environ.update(
             {
                 "SYSTEM_DEFINITIONID": "11",
-                "STAGING_GATE_DEFINITION_ID": "11",
                 "SYSTEM_PULLREQUEST_PULLREQUESTID": "17",
                 "BUILD_REASON": "PullRequest",
                 "SYSTEM_PULLREQUEST_SOURCECOMMITID": source,
@@ -1035,6 +1033,7 @@ def test_real_merge_uses_recorded_source_when_dev_advances(checkout: Pair) -> No
             }
         )
         release.run("gate")
+        release.run("verify")
         advanced = git("commit-tree", tree, "-p", source, "-m", "later dev")
         git("update-ref", "refs/heads/dev", advanced)
         assert git("rev-parse", "dev") != source
@@ -1048,38 +1047,23 @@ def test_real_merge_uses_recorded_source_when_dev_advances(checkout: Pair) -> No
                 "BUILD_REASON": "IndividualCI",
             }
         )
+        release.run("gate")
         with patch.dict(os.environ):
             del os.environ["SYSTEM_ACCESSTOKEN"]
             release.run("validate")
-        release.run("qualify")
-        reserve.assert_called_once()
         verify.assert_called_once_with(pair.folder / "release.zip", RUN.run)
         build.assert_not_called()
-        with reservation.hold(pair.db, pair.pin, "qualified") as state:
-            assert (state.stage_run, state.pr, state.merge, state.promotion) == (
-                "801",
-                17,
-                merge,
-                "901",
-            )
-            review = pair.folder.parent / promotion.REVIEW
-            assert sha(review) == state.review
-            assert state.previous == "700"
-        assert pair.writes == ["deploy"] and pair.live["production"] == "700"
+        assert pair.writes == ["deploy"]
+        review = pair.results / "review.json"
         packet = json.loads(review.read_bytes())
-        assert packet["mainValidation"] == {
-            "passed": 1,
-            "skipped": 1,
-            "checksPassed": list(ALL_CHECKS),
-            "coverage": "95.45%",
-            "testsSha256": sha(pair.results / "tests.xml"),
-            "summarySha256": sha(pair.results / "summary.md"),
-        }
-        assert packet["staging"] == {"rootAndHealth": "passed", "build": "701"}
         assert packet["source"] == source and packet["merge"] == merge
-        assert packet["pr"] == 17 and packet["zipSha256"] == pair.digest
-        assert packet["manifestSha256"] == pair.pin.manifest
+        assert (
+            packet["zipSha256"] == pair.digest
+            and packet["manifestSha256"] == pair.pin.manifest
+        )
         assert packet["stagingRun"] == "801" and packet["promotion"] == "901"
+        assert packet["previousProduction"] == "700"
+        assert packet["reportSha256"] == sha(root / "smoke/staging-smoke.json")
         # Simulate dispatch by the protected environment after explicit swap approval.
         os.environ.update({"PRODUCTION_ENVIRONMENT_ID": "5", "ENVIRONMENT_ID": "5"})
         with patch.object(slots, "deploy") as deploy, patch.object(locks, "pip") as pip:
@@ -1087,8 +1071,7 @@ def test_real_merge_uses_recorded_source_when_dev_advances(checkout: Pair) -> No
             deploy.assert_not_called()
             pip.assert_not_called()
         build.assert_not_called()
-        reserve.assert_called_once()
-        assert_journal(pair, "verified", active=False)
+
         assert pair.writes == ["deploy", "deployment"]
         raw = (pair.folder.parent / "swap-outcome.json").read_text()
         report = json.loads(raw)
@@ -1254,12 +1237,9 @@ def test_writer_checks_integrity_again_under_reservation(pair: Pair) -> None:
         assert state.stage_run == "801"
 
 
-def release_env(pair: Pair) -> dict[str, str]:
+def release_env() -> dict[str, str]:
     return {
         "DEV_RUN": RUN.run,
-        "DEV_COMMIT": RUN.commit,
-        "DEV_TREE": RUN.tree,
-        "MANIFEST_SHA256": pair.pin.manifest,
         "BUILD_REPOSITORY_ID": REPO,
         "BUILD_REPOSITORY_PROVIDER": "TfsGit",
         "SYSTEM_TEAMPROJECTID": PROJECT,
@@ -1273,8 +1253,6 @@ def release_env(pair: Pair) -> dict[str, str]:
         "SYSTEM_DEFINITIONID": "9",
         "STAGING_ENVIRONMENT_ID": "6",
         "ENVIRONMENT_ID": "6",
-        "RESERVATION_SECONDS": "600",
-        "PREVIOUS_RUN": "700",
     }
 
 
@@ -1292,7 +1270,7 @@ def release_env(pair: Pair) -> dict[str, str]:
 )
 def test_stage_job_rejects_foreign_context(pair: Pair, field: str) -> None:
     with (
-        patch.dict(os.environ, release_env(pair) | {field: "123"}),
+        patch.dict(os.environ, release_env() | {field: "123"}),
         pytest.raises(ValueError),
     ):
         release.run("stage")
@@ -1319,7 +1297,10 @@ def test_redacted_smoke_artifact(pair: Pair, fault: str) -> None:
     if fault == "unhealthy":
         pair.unhealthy = "staging"
     with (
-        patch.dict(os.environ, release_env(pair)),
+        patch.dict(os.environ, release_env()),
+        patch.object(dev_build, "check_checkout"),
+        patch.object(git_checks, "git", return_value=RUN.tree.encode()),
+        patch.object(slots, "production_build", return_value="700"),
         patch.object(slots, "azure", side_effect=invoke),
     ):
         if fault:
@@ -1403,90 +1384,129 @@ def test_require_successful_matching_staging_run(
     assert pair.writes == ["deploy"]
 
 
-def test_updated_pr_invalidates_pass_before_git_recheck(pair: Pair) -> None:
-    pair.stage()
-    slots.gate(pair.db, pair.pin, 17, RUN.commit, RUN.tree)
-    uri = "https://dev.azure.com/example/project/_git/app"
-    env = release_env(pair) | {
-        "SYSTEM_PULLREQUEST_PULLREQUESTID": "17",
-        "BUILD_REASON": "PullRequest",
-        "SYSTEM_PULLREQUEST_SOURCECOMMITID": MERGE,
-        "SYSTEM_PULLREQUEST_ISFORK": "False",
-        "SYSTEM_PULLREQUEST_SOURCEBRANCH": "refs/heads/dev",
-        "SYSTEM_PULLREQUEST_TARGETBRANCH": "refs/heads/main",
-        "SYSTEM_PULLREQUEST_SOURCEREPOSITORYURI": uri,
-        "SYSTEM_DEFINITIONID": "11",
-        "STAGING_GATE_DEFINITION_ID": "11",
-    }
-    updated = {
-        "pullRequestId": 17,
-        "status": "active",
-        "repository": {"id": REPO, "remoteUrl": uri},
-        "sourceRefName": "refs/heads/dev",
-        "targetRefName": "refs/heads/main",
-        "lastMergeSourceCommit": {"commitId": MERGE},
-    }
+def make_report(pair: Pair) -> Path:
+    root = pair.folder.parent
     with (
-        patch.dict(os.environ, env),
-        patch.object(validate_main_pr, "lookup", return_value=updated),
-        pytest.raises(ValueError, match="superseded"),
+        patch.dict(os.environ, release_env()),
+        patch.object(dev_build, "check_checkout"),
+        patch.object(git_checks, "git", return_value=RUN.tree.encode()),
+        patch.object(slots, "production_build", return_value="700"),
     ):
-        release.run("gate")
-    with pytest.raises(ValueError):
-        slots.qualify(pair.db, pair.pin, 17, MERGE, "901", pair.digest, pair.results)
-    with pytest.raises(ValueError):
-        pair.qualify()
-    with reservation.hold(pair.db, pair.pin, "invalidated") as state:
-        assert not state.pr
+        release.run("stage")
+    (root / "smoke").mkdir()
+    shutil.copy(root / "staging-smoke.json", root / "smoke")
+    return root / "smoke/staging-smoke.json"
 
 
 @pytest.mark.parametrize(
     "field",
     [
-        "",
-        "promotion",
-        "merge",
         "source",
-        "devRun",
-        "manifestSha256",
         "tree",
+        "devRun",
+        "stagingRun",
+        "stagingBuild",
+        "productionAfter",
+        "result",
+        "manifestSha256",
         "zipSha256",
-        "missing",
+        "deploymentLog",
+        "rootAndHealth",
     ],
 )
-def test_main_handoff_requires_same_run_and_tested_bytes(
-    pair: Pair, field: str
-) -> None:
-    pair.stage()
-    slots.gate(pair.db, pair.pin, 17, RUN.commit, RUN.tree)
-    results = pair.folder.parent / "main-results"
-    main_reports(results)
-    data = release.receipt(pair.pin, MERGE, TARGET, pair.digest)
-    if field and field != "missing":
-        data[field] = "f" * 64
-    (results / "merge.json").write_text(json.dumps(data))
-    if field == "missing":
-        (results / "summary.md").unlink()
-    env = release_env(pair) | {
-        "BUILD_SOURCEBRANCH": "refs/heads/main",
+def test_wrong_staging_report_blocks_pr(pair: Pair, field: str) -> None:
+    report = make_report(pair)
+    data = json.loads(report.read_bytes())
+    data[field] = "9" * len(data[field])
+    report.write_text(json.dumps(data))
+    with (
+        patch.dict(
+            os.environ,
+            {
+                "BUILD_REASON": "PullRequest",
+                "STAGING_RUN": "801",
+                "DEV_RUN": "701",
+                "SYSTEM_PULLREQUEST_SOURCECOMMITID": RUN.commit,
+            },
+        ),
+        patch.object(git_checks, "validate"),
+        patch.object(validate_main_pr, "validate"),
+        patch.object(git_checks, "git", return_value=RUN.tree.encode()),
+        patch.object(release, "parents", return_value=TARGET),
+        pytest.raises(ValueError),
+    ):
+        release.run("gate")
+        release.run("verify")
+    assert pair.writes == ["deploy"]
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "production",
+        "staging",
+        "zip",
+        "promotion",
+        "report",
+        "tests",
+        "summary",
+        "slot-pair",
+    ],
+)
+def test_hosted_swap_blocks_replacement(pair: Pair, fault: str) -> None:
+    report = make_report(pair)
+    env = release_env() | {
+        "BUILD_SOURCEBRANCH": release.MAIN,
         "BUILD_REASON": "IndividualCI",
         "BUILD_SOURCEVERSION": MERGE,
         "BUILD_BUILDID": "901",
         "SYSTEM_DEFINITIONID": "8",
         "PROMOTION_DEFINITION_ID": "8",
+        "PRODUCTION_ENVIRONMENT_ID": "5",
+        "ENVIRONMENT_ID": "5",
     }
     with (
         patch.dict(os.environ, env),
-        patch.object(release, "completed_pr", return_value=17) as completed,
+        patch.object(dev_build, "check_checkout"),
+        patch.object(git_checks, "git", return_value=RUN.tree.encode()),
+        patch.object(release, "parents", return_value=TARGET),
     ):
-        if field:
-            with pytest.raises(ValueError):
-                release.run("qualify")
-            with pytest.raises(ValueError):
-                pair.swap()
+        main_reports(pair.results)
+        (pair.results / "merge.json").write_text(
+            json.dumps(release.receipt(pair.pin, MERGE, TARGET, pair.digest))
+        )
+        data = release.read_report(pair.folder.parent)
+        review = release.review_data(pair.folder.parent, pair.pin, data)
+        (pair.results / "review.json").write_text(json.dumps(review))
+        if fault in pair.live:
+            pair.live[fault] = "777"
+        elif fault == "zip":
+            (pair.folder / "release.zip").write_text("changed")
+        elif fault == "promotion":
+            os.environ["BUILD_BUILDID"] = "902"
+        elif fault == "report":
+            report.write_text(json.dumps(data | {"stagingRun": "802"}))
+        elif fault == "slot-pair":
+            os.environ["STAGING_HOST"] = "other.example.invalid"
         else:
-            release.run("qualify")
-            completed.assert_called_once_with(pair.pin, MERGE, TARGET)
-            with reservation.hold(pair.db, pair.pin, "qualified") as state:
-                assert state.promotion == "901" and state.stage_run == "801"
-    assert pair.writes == ["deploy"]
+            (
+                pair.results / ("tests.xml" if fault == "tests" else "summary.md")
+            ).write_text("changed")
+        with pytest.raises(ValueError):
+            release.run("swap")
+        assert pair.writes == ["deploy"]
+
+
+@pytest.mark.parametrize("build", ["700", "", "0", "other"])
+def test_observe_baseline(build: str, candidate: tuple[Path, Pin]) -> None:
+    with (
+        patch.object(slots, "HTTPSConnection"),
+        patch.object(
+            package, "read_response", return_value=json.dumps({"build": build})
+        ),
+    ):
+        if build == "700":
+            assert slots.production_build() == build
+        else:
+            with pytest.raises(ValueError):
+                slots.production_build()

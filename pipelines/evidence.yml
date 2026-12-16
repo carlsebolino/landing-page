@@ -1,0 +1,26 @@
+# Use the most recent successful staging report. Never search back for an older match.
+steps:
+  - task: DownloadPipelineArtifact@2
+    name: smoke
+    inputs:
+      buildType: specific
+      project: $(VALIDATOR_PROJECT_ID)
+      definition: $(STAGING_DEFINITION_ID)
+      buildVersionToDownload: latestFromBranch
+      branchName: refs/heads/dev
+      allowPartiallySucceededBuilds: false
+      allowFailedBuilds: false
+      artifactName: staging-smoke
+      targetPath: $(Agent.TempDirectory)/smoke
+
+  - bash: python -B -m scripts.release gate
+    displayName: Verify the PR source, merge tree and both producing runs
+    env:
+      SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+      STAGING_RUN: $(smoke.BuildNumber)
+    target:
+      commands: restricted
+      settableVariables:
+        - DEV_RUN
+
+  - template: download.yml

@@ -10,21 +10,25 @@ import tempfile
 from http.client import HTTPException, HTTPSConnection
 from pathlib import Path
 
-from scripts import artifact, locks, package, pr_guard, provenance, validate_main_pr
+from scripts import (
+    artifact,
+    branch_policies,
+    git_checks,
+    locks,
+    package,
+    provenance,
+    validate_main_pr,
+)
 
 DEV = "refs/heads/dev"
 
 
 def check_checkout(commit: str) -> None:
-    git = pr_guard.git
-    if (
-        git("rev-parse", "HEAD").decode().strip() != commit
-        or git("status", "--porcelain", "--untracked-files=all")
-        or pr_guard.fingerprint() != os.environ["VALIDATOR_CONTROLS_SHA256"]
+    git = git_checks.git
+    if git("rev-parse", "HEAD").decode().strip() != commit or git(
+        "status", "--porcelain", "--untracked-files=all"
     ):
-        raise SystemExit(
-            "Checkout differs from the integrated commit or approved controls."
-        )
+        raise SystemExit("Checkout differs from the integrated commit.")
     package.application_files(Path.cwd())
 
 
@@ -89,11 +93,11 @@ def merged_pr(base: str, commit: str, token: str) -> object:
     return pr
 
 
-def credited_to_contributors(groups: object) -> bool:
+def credited_to_maintainers(groups: object) -> bool:
     """Check Azure's vote attribution against the protected group identity."""
-    if not isinstance(groups, list) or not os.environ.get("TTK_CONTRIBUTOR_ID"):
+    if not isinstance(groups, list) or not os.environ.get("TTK_MAINTAINERS_ID"):
         return False
-    expected = validate_main_pr.identifier(os.environ["TTK_CONTRIBUTOR_ID"])
+    expected = validate_main_pr.identifier(os.environ["TTK_MAINTAINERS_ID"])
     return any(
         isinstance(group, dict)
         and isinstance(group.get("id"), str)
@@ -102,7 +106,7 @@ def credited_to_contributors(groups: object) -> bool:
     )
 
 
-def pr_approved(author: str, reviewers: object) -> bool:
+def pr_approved(reviewers: object) -> bool:
     if not isinstance(reviewers, list):
         return False
     approved = False
@@ -114,11 +118,44 @@ def pr_approved(author: str, reviewers: object) -> bool:
             return False
         if not vote or reviewer.get("isContainer", False) is not False:
             continue
-        voter = validate_main_pr.identifier(reviewer["id"])
-        # Branch policies still require a group vote and any sensitive-path review.
-        if voter != author or credited_to_contributors(reviewer.get("votedFor")):
+        validate_main_pr.identifier(reviewer["id"])
+        # Apply the same group attribution rule to authors and other reviewers.
+        if credited_to_maintainers(reviewer.get("votedFor")):
             approved = True
     return approved
+
+
+def approved_policy(pr_id: int, target: str) -> bool:
+    """Require the completed PR's blocking maintainer policy, not just a vote."""
+    env = os.environ
+    project = validate_main_pr.identifier(env["VALIDATOR_PROJECT_ID"])
+    group = validate_main_pr.identifier(env["TTK_MAINTAINERS_ID"])
+    repo = validate_main_pr.identifier(env["VALIDATOR_REPOSITORY_ID"])
+    result = validate_main_pr.lookup(
+        f"/{env['VALIDATOR_ORGANIZATION']}/{project}/_apis/policy/evaluations"
+        f"?artifactId=vstfs:///CodeReview/CodeReviewId/{project}/{pr_id}"
+        "&api-version=7.1-preview.1",
+        env["SYSTEM_ACCESSTOKEN"],
+    )
+    if not isinstance(result, dict) or not isinstance(result.get("value"), list):
+        return False
+    found = False
+    for evaluation in result["value"]:
+        config = evaluation["configuration"]
+        if config["isEnabled"] is True and config["isBlocking"] is True:
+            if evaluation["status"] != "approved":
+                return False
+            if config["type"]["id"] == branch_policies.REVIEWER:
+                rule = config["settings"]
+                if not (
+                    branch_policies.maintainer_rule(rule, group)
+                    and branch_policies.exact_scope(
+                        rule["scope"], repo, target.removeprefix("refs/heads/")
+                    )
+                ):
+                    return False
+                found = True
+    return found
 
 
 def authorize(commit: str) -> None:
@@ -142,9 +179,9 @@ def authorize(commit: str) -> None:
         and isinstance(pr["completionOptions"], dict)
         and pr["completionOptions"].get("bypassPolicy", False) is False
         and not pr["completionOptions"].get("bypassReason")
-        and pr_approved(
-            validate_main_pr.identifier(pr["createdBy"]["id"]), pr["reviewers"]
-        )
+        and pr["completionOptions"]["mergeStrategy"] == "squash"
+        and pr_approved(pr["reviewers"])
+        and approved_policy(pr["pullRequestId"], DEV)
     ):
         raise SystemExit("Missing approved dev merge evidence.")
     print(f"Confirmed completed dev PR for {commit}.")

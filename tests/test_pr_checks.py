@@ -21,7 +21,14 @@ def output() -> Iterator[Path]:
 def test_pr_pipeline() -> None:
     pipeline = yaml.safe_load((ROOT / "pipelines/pr.yml").read_text(encoding="utf-8"))
     assert pipeline["trigger"] == pipeline["pr"] == "none"
-    checkout, python, checks, tests, summary = pipeline["steps"]
+    assert pipeline["variables"] == [{"group": "TTK-Shared"}]
+    quality, gate = pipeline["jobs"]
+    assert "SYSTEM_ACCESSTOKEN" not in str(quality)
+    assert "refs/heads/main" in gate["condition"]
+    assert {"template": "evidence.yml"} in gate["steps"]
+    assert "scripts.release verify" in gate["steps"][-1]["bash"]
+    assert "azureSubscription" not in str(pipeline)
+    checkout, python, checks, tests, summary = quality["steps"]
     assert checkout["checkout"] == "self" and checkout["fetchDepth"] == 0
     assert checkout["clean"] and not checkout["persistCredentials"]
     assert python["inputs"]["versionSpec"] == "3.12"
@@ -29,7 +36,7 @@ def test_pr_pipeline() -> None:
     script = checks["bash"]
     commands = [
         "set -euo pipefail",
-        "python -I -S scripts/pr_guard.py",
+        "python -B -m scripts.git_checks",
         "python -m venv",
         "-m scripts.locks install dev",
         "-m scripts.secret_scan install",
