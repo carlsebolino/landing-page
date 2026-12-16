@@ -168,13 +168,15 @@ build/probe/bin/python -m scripts.package verify build/phase7a.zip --build-id lo
 
 [The builder](../../scripts/package.py) installs hashed Linux runtime wheels into
 `.python_packages/lib/site-packages` during assembly. The ZIP root contains that
-directory, `main.py`, `config.py`, Python sources under `app/` and `build-id.txt`.
+directory, `main.py`, `config.py`, the application sources, templates and static
+assets under `app/`, and `build-id.txt`.
 There is no frontend asset build. Gitleaks and the CycloneDX inventory run separately.
 
 Verification checks the lock and marker, extracts into an empty directory and
 loads MarkupSafe’s native extension. It starts Gunicorn on a temporary loopback
-socket with site packages disabled and checks the exact JSON from `GET /`
-and `GET /healthz`. The latter must return `{"build":"local-7a"}` in this example.
+socket with site packages disabled. It checks Home HTML at `GET /`, the stylesheet,
+fonts, images and a video byte range. In this example `GET /healthz` must return
+`{"build":"local-7a"}` with `Cache-Control: no-store`.
 No installation or build runs during verification. A wrong ID, missing native
 extension or incorrect response must fail. For a manual launch from the extracted
 root, use the same Python path and a local port.
@@ -182,6 +184,34 @@ root, use the same Python path and a local port.
 ```bash
 PYTHONPATH=.python_packages/lib/site-packages python3.12 -B -S -m gunicorn --no-control-socket --bind 127.0.0.1:8000 main:app
 ```
+
+### Check the five screens in the extracted ZIP
+
+Use the same verified ZIP for the extra checks below. Extract into a fresh
+directory and run the preview from that directory. In Bash, from the project root
+after the four 7A commands, run the following in a separate terminal.
+
+```bash
+probe="$PWD/build/probe/bin/python"
+site=$(mktemp -d) &&
+"$probe" -m zipfile -e build/phase7a.zip "$site" &&
+cd "$site" &&
+env -i HOME="$site" PYTHONPATH=.python_packages/lib/site-packages "$probe" -B -S -m gunicorn --no-control-socket --bind 127.0.0.1:8000 main:app
+```
+
+1. On `http://127.0.0.1:8000`, check the five defaults and all 13
+   [selections](../../README.md#explore-the-site). Require HTTP 200 HTML,
+   the correct active link and the matching `main[data-page]`. Check 404
+   for an invalid selection on each companion. Confirm Send stays disabled.
+2. Require `main[data-page="home"]` at `/` and uncached JSON with the exact
+   test ID at `/healthz`. A login page or redirect fails the check.
+3. Compare SHA-256 of the served CSS, JS and all eight complete assets to
+   the reviewed inputs. Compare the eight assets to the export inventory too.
+   Request `Range: bytes=0-31` on the MP4. Require 206, the original first
+   32 bytes and `Content-Range: bytes 0-31/19073708`.
+4. Check the ZIP listing excludes the root export HTML, `FrontEnd/`,
+   `_runtime/` and root `assets/`. Stop Gunicorn with Ctrl+C. Retain hashes,
+   inventory and probe results with the [handoff](acceptance.md#phase-11j-handoff).
 
 This rehearsal creates no release candidate. App Service
 [excludes Python from mounted ZIP execution](https://learn.microsoft.com/en-us/azure/app-service/deploy-run-package).
@@ -284,6 +314,24 @@ deployment. Require an administrator's review of both slots, service connections
 and sandbox denials, including warm-up. The offline check cannot establish
 Azure permissions. Keep deployment disabled while that evidence is missing.
 
+### Check the previous build
+
+Before reserving the pair, the operator must establish which build is live,
+retain its verified rollback archive and confirm its root and health contract.
+The application owner must identify any monitors or clients that still parse
+`GET /` as JSON. Move build checks to `/healthz` and agree on replacements
+for any other JSON fields before promotion.
+
+| Evidence | Decision |
+| --- | --- |
+| Known previous build serves Home HTML and its pinned health ID | Follow the normal reservation and two-slot checks below. |
+| Previous root serves JSON | Hold. Full probes require Home HTML, including for the retained release. Review an exact response tied to that previous ID and test both slot positions, forward swap and recovery before enabling compatibility. |
+| Empty pair | Hold for a separately approved first deployment with a known-good baseline and recovery plan. |
+| Unknown history or conflicting IDs | Freeze writes until the operator reconciles both slots and the journal. |
+
+The marker-only checks in [recovery](#rehearse-recovery-9a) identify a
+failed candidate. They cannot qualify a healthy previous release.
+
 ### Maintain one reservation (8B)
 
 Use one dedicated, persistent Linux coordinator for the pair. The proposed
@@ -344,13 +392,21 @@ and the previous production identity is healthy. Never edit SQLite by hand.
    [Kudu log levels](https://github.com/projectkudu/kudu/blob/master/Kudu.Contracts/Deployment/LogEntryType.cs)
    in the sandbox. Messages and warnings pass. Errors, unknown levels and
    missing evidence stop promotion. Review warnings and startup logs privately.
-3. The read-only HTTPS checks require the expected JSON from `/` and the exact
-   build ID from `/healthz` over a verified TLS connection. Each probe allows
+3. The read-only HTTPS checks require HTML with `<main data-page="home">` at
+   `/` and the exact build ID in uncached JSON from `/healthz` over a verified
+   TLS connection. Each probe allows
    three attempts with an eight-second socket timeout and two seconds between
    attempts. A redirect, login challenge, incorrect marker or failed startup
    cannot pass. The app has no login or backing services. Add authenticated,
    read-only connectivity checks before introducing them.
-4. Inspect the `staging-smoke` artifact. Its `staging-smoke.json` contains
+4. Record the [five-screen checks](#check-the-five-screens-in-the-extracted-zip)
+   separately against the pinned staging host over HTTPS. Compare assets to
+   the pinned artifact. The automated slot probe covers Home and build identity.
+   After swap it checks production and the retained build in staging.
+   The journal releases ownership at `verified`. If broader checks must
+   gate that transition, have the maintainer review and test the change
+   before rollout. A manual check afterwards cannot extend the reservation.
+5. Inspect the `staging-smoke` artifact. Its `staging-smoke.json` contains
    only identifiers, hashes, completed checks, result and UTC finish time.
    The production check runs again even if deployment, log review or staging
    health fails. A missing check means it did not complete successfully.
@@ -433,8 +489,8 @@ cases in separate runs and attach the redacted results to the [handoff](acceptan
    compatible=True, authorized=True)` once. These flags attest to recorded
    decisions. They grant no permissions. The helper rechecks the archive and
    both slots, then swaps back without redeploying. Require HTTP 200 and the
-   expected JSON at production `/` and `/healthz` for the old build, plus the
-   candidate marker in staging. Only `restored` completes this path.
+   Home HTML at production `/`, the old build's JSON marker at `/healthz` and
+   the candidate marker in staging. Only `restored` completes this path.
 3. **Withhold approval or report an incompatible schema.** Expect no swap-back.
    Also simulate a lost swap response (`swapping`) and a failed recovery probe
    (`recovering`). Leave ownership in place. Never replay a write, clear an

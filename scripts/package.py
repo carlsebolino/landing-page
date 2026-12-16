@@ -9,6 +9,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+from html.parser import HTMLParser
 from http.client import HTTPConnection
 from pathlib import Path, PurePosixPath
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
@@ -22,8 +23,16 @@ REQUIRED = {
     "config.py",
     "app/__init__.py",
     "app/main/__init__.py",
+    "app/main/content.py",
     "app/main/routes.py",
     "app/templates/base.html",
+    "app/templates/home.html",
+    "app/templates/story.html",
+    "app/templates/voices.html",
+    "app/templates/progress.html",
+    "app/templates/contribute.html",
+    "app/templates/_missing_video.html",
+    "app/static/js/site.js",
     "app/templates/_navigation.html",
     "app/templates/_vision_video.html",
     "app/static/css/site.css",
@@ -118,23 +127,87 @@ def build(output: Path, build_id: str) -> None:
     print(f"Built {output} for local verification.")
 
 
-def check_response(client: HTTPConnection, path: str, expected: dict[str, str]) -> None:
+class HomeParser(HTMLParser):
+    """Require the rendered Home element, ignoring comments and script text."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.in_body = False
+        self.home = False
+        self.closed_main = False
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "body":
+            self.in_body = True
+        elif tag == "main":
+            pages = [value for key, value in attrs if key == "data-page"]
+            if not self.in_body or self.home or pages != ["home"]:
+                raise ValueError("Unexpected main element")
+            self.home = True
+        elif tag in {"form", "input", "template", "textarea", "noscript"}:
+            raise ValueError("Unexpected Home content")
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "body":
+            self.in_body = False
+        elif tag == "main" and self.home and self.in_body:
+            self.closed_main = True
+
+
+def read_response(client: HTTPConnection, path: str, mime: str, limit: int) -> bytes:
     try:
         client.request("GET", path)
         response = client.getresponse()
-        if (
-            response.status != 200
-            or response.headers.get_content_type() != "application/json"
-            or json.loads(response.read(4096)) != expected
-        ):
+        if response.status != 200 or response.headers.get_content_type() != mime:
             raise ValueError(f"Unexpected response from GET {path}")
+        if path == "/healthz" and response.getheader("Cache-Control") != "no-store":
+            raise ValueError("Unexpected health cache policy")
+        data = response.read(limit + 1)
+        if len(data) > limit:
+            raise ValueError(f"Oversized response from GET {path}")
+        return data
     finally:
         client.close()
 
 
+def check_health(client: HTTPConnection, build_id: str) -> None:
+    data = read_response(client, "/healthz", "application/json", 4096)
+    if json.loads(data) != {"build": build_id}:
+        raise ValueError("Unexpected build marker")
+
+
 def probe(client: HTTPConnection, build_id: str) -> None:
-    check_response(client, "/", {"name": "The Thread to Knowledge"})
-    check_response(client, "/healthz", {"build": build_id})
+    parser = HomeParser()
+    parser.feed(read_response(client, "/", "text/html", 1024 * 1024).decode())
+    parser.close()
+    if not parser.closed_main:
+        raise ValueError("Missing Home marker")
+    check_health(client, build_id)
+
+
+def check_static(client: HTTPConnection, site: Path) -> None:
+    """Check delivery from the extracted package, including a bounded video seek."""
+    for name in sorted(REQUIRED):
+        if not name.startswith("app/static/"):
+            continue
+        path = site / name
+        video = path.suffix == ".mp4"
+        headers = {"Range": "bytes=0-31"} if video else {}
+        try:
+            client.request("GET", name.removeprefix("app"), headers=headers)
+            response = client.getresponse()
+            size = path.stat().st_size
+            if video and response.getheader("Content-Range") != f"bytes 0-31/{size}":
+                raise ValueError("Unexpected video range")
+            with path.open("rb") as source:
+                expected = source.read(32 if video else size)
+            if (
+                response.status != (206 if video else 200)
+                or response.read(len(expected) + 1) != expected
+            ):
+                raise ValueError(f"Unexpected static response for {name}")
+        finally:
+            client.close()
 
 
 def smoke_test(site: Path) -> None:
@@ -172,10 +245,9 @@ def smoke_test(site: Path) -> None:
             port = listener.getsockname()[1]
             listener.close()
             try:
-                probe(
-                    HTTPConnection("127.0.0.1", port, timeout=10),
-                    (site / MARKER).read_text().strip(),
-                )
+                client = HTTPConnection("127.0.0.1", port, timeout=10)
+                probe(client, (site / MARKER).read_text().strip())
+                check_static(client, site)
             finally:
                 server.terminate()
                 try:
@@ -249,7 +321,8 @@ def verify(package: Path, build_id: str) -> None:
             archive.extractall(site)
         smoke_test(site)
     print(
-        f"Verified {build_id}, {len(packages)} distributions and Gunicorn GET / (200)."
+        f"Verified {build_id}, {len(packages)} distributions, Gunicorn Home (200), "
+        "health marker (200, no-store), static files and MP4 byte range (206)."
     )
 
 

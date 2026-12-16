@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}Progress · {{ super() }}{% endblock %}
+{% block content %}
+  <main data-page="progress" class="companion">
+    <header class="progress-intro">
+      <div class="wrap row">
+        <div class="stack">
+          <div class="eyebrow">PROGRESS</div>
+          <h1>Where the thread stands</h1>
+          <p>Sample figures · Updated every [two weeks] by the GT&amp;I data strategy team. Last update [date].</p>
+        </div>
+        <nav class="row choices" aria-label="View">
+          {% for key, label in views.items() %}
+            <a data-choice
+               href="{{ url_for('main.progress', view=key) }}"
+               {% if current == label %}aria-current="true"{% endif %}>{{ label }}</a>
+          {% endfor %}
+        </nav>
+      </div>
+    </header>
+    <div class="wrap stack progress">
+      <div class="row decisions">
+        <div>
+          <div class="label">DECISIONS NEEDED FROM LEADERSHIP</div>
+          <p>[1] Name a data owner in Customer · [2] Approve PoV "[name]" to move to a funded project</p>
+        </div>
+        <a href="{{ url_for('main.contribute') }}">Discuss with the team →</a>
+      </div>
+      <div data-panel aria-live="polite">
+        {% if current == views.workstreams %}
+          <div class="stack workstreams">
+            {% for title, rows in groups.items() %}
+              <section>
+                <h2 id="group-{{ loop.index }}">{{ title }}</h2>
+                <div class="table-scroll"
+                     tabindex="0"
+                     role="region"
+                     aria-labelledby="group-{{ loop.index }}">
+                  <table aria-labelledby="group-{{ loop.index }}">
+                    <thead>
+                      <tr>
+                        <th scope="col">Item</th>
+                        <th scope="col">Owner</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Progress</th>
+                        <th scope="col">Next milestone</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {% for row in rows %}
+                        <tr>
+                          <th scope="row">{{ row.item }}</th>
+                          <td>{{ row.owner }}</td>
+                          <td class="status"
+                              data-status="{{ row.status }}">{{ row.status }}</td>
+                          <td>
+                            <progress class="meter"
+                                      aria-label="{{ row.item }}"
+                                      max="100"
+                                      value="{{ row.percent }}">{{ row.percent }}%</progress>
+                          </td>
+                          <td>{{ row.milestone }}</td>
+                        </tr>
+                      {% endfor %}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            {% endfor %}
+          </div>
+        {% else %}
+          <div class="stack pipeline">
+            <p>Every capability passes the same gates in the PoV Factory before it earns investment.</p>
+            <div class="stages">
+              {% for stage in stages %}
+                <section class="stack">
+                  <h2>
+                    <span>{{ stage.name }}</span><span>{{ stage.cards|length }}</span>
+                  </h2>
+                  <div>{{ stage.description }}</div>
+                  {% for title, detail in stage.cards %}
+                    <div class="stack">
+                      <strong>{{ title }}</strong>
+                      <span>{{ detail }}</span>
+                    </div>
+                  {% endfor %}
+                </section>
+              {% endfor %}
+            </div>
+          </div>
+        {% endif %}
+      </div>
+      <p>These examples illustrate the data strategy team’s progress report. They do not reflect live project status.</p>
+    </div>
+  </main>
+{% endblock %}

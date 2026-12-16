@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}Domain voices · {{ super() }}{% endblock %}
+{% block content %}
+  <main data-page="voices" class="companion">
+    <header class="voices-intro">
+      <div class="wrap stack">
+        <div class="eyebrow">DOMAIN VOICES</div>
+        <h1>One question each. One thread for all.</h1>
+        <p class="lead">
+          Each domain names the question it can't answer today, what it would do with the
+          answer, and what it commits to so we get there together.
+        </p>
+        <nav class="row choices" aria-label="Domains">
+          {% for domain in domains %}
+            <a data-choice
+               class="{{ domain.slug }}"
+               href="{{ url_for('main.voices', domain=domain.slug) }}"
+               {% if domain == current %}aria-current="true"{% endif %}>● {{ domain.name }}</a>
+          {% endfor %}
+        </nav>
+      </div>
+    </header>
+    <div class="wrap stack voices">
+      <div class="row interview" data-panel aria-live="polite">
+        <div class="stack recording {{ current.slug }}">
+          {% with media_label="Interview: " ~ current.name, availability="Interview unavailable" %}
+            {% include "_missing_video.html" %}
+          {% endwith %}
+          <div class="row">
+            <strong>[Name], [Role], {{ current.name }}</strong>
+            <span>Recording pending</span>
+          </div>
+        </div>
+        <div class="stack answers">
+          <div class="stack">
+            <div class="label">THE QUESTION WE CAN'T ANSWER TODAY</div>
+            <p>"{{ current.interview_question }}"</p>
+          </div>
+          <div class="stack">
+            <div class="label">WHAT WE'D DO WITH THE ANSWER</div>
+            <p>[From the interview: the decision or saving it unlocks]</p>
+          </div>
+          <div class="stack">
+            <div class="label">WHAT WE COMMIT TO</div>
+            <p>[A concrete commitment: a data owner, a PoV, time from the team]</p>
+          </div>
+          <div class="row">
+            <strong>Linked to:</strong>
+            <a href="{{ url_for('main.story', chapter=current.chapter) }}">Chapter {{ current.chapter }}</a>
+            <span aria-hidden="true">·</span>
+            <a href="{{ url_for('main.progress') }}">Domain status: {{ current.status }}</a>
+          </div>
+        </div>
+      </div>
+      <section>
+        <h2>How the domains work together</h2>
+        <div class="domain-roles">
+          <div class="stack">
+            <div class="label">ORCHESTRATORS</div>
+            <h3>GT&amp;I, incl. GPLM</h3>
+            <p>
+              GPLM drives the data Community of Practice with the domains and IS, and drove
+              the Data Town Plan that became the EDM. GT&amp;I sets the order of work.
+            </p>
+          </div>
+          <div class="stack">
+            <div class="label">DOMAINS</div>
+            <h3>Own their data and questions</h3>
+            <p>Name a data owner, bring the use cases, agree the definitions.</p>
+          </div>
+          <div class="stack">
+            <div class="label">TOGETHER</div>
+            <h3>[Joint commitment]</h3>
+            <p>[One shared statement all four domains sign up to, e.g. a cadence or a first cross-domain PoV]</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+{% endblock %}

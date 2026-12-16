@@ -6,6 +6,114 @@ Of the [25 acceptance criteria](#acceptance-criteria-in-original-order),
 The outstanding scenarios are 1, 3, 8–15 and 17–23. An expected rejection
 counts as a passing test only when the unsafe action was actually blocked.
 
+## Phase 11J handoff
+
+**16 December 2026 · Local rehearsal passed. Staging and production remain
+on hold.** These checks cover the five-page Flask working tree on
+`dev-frontend` at `b5bfaadf7057f2742b46e54200c796c6246b4a27` plus local
+changes. They leave the historical 25-scenario record below unchanged.
+
+### Tested source and design
+
+Before these six documentation edits, 15 tracked files were modified and
+25 files were untracked. The eight untracked application files are
+`app/main/content.py`, `app/static/js/site.js` and six templates under
+`app/templates/` (`home.html`, `story.html`, `voices.html`, `progress.html`,
+`contribute.html` and `_missing_video.html`). The maintainer must include
+these and the related tracked changes in the reviewed revision. HEAD alone
+cannot reproduce the site. The Windows index was unchanged.
+
+All 17 export files matched the separate temporary backup and Phase 11I
+inventory by SHA-256. Inspection including hidden files found no extras
+in the export folders. Preserve the originals until cleanup is authorized.
+Keep a verified durable copy before deleting anything. The export README's
+build instructions are obsolete. Use the [Flask guide](../../README.md#start-locally).
+
+Phase 11I's local `phase-11i/review.html` compares all 14 states, including
+the 390 and 768 px checks. Visible changes identify missing media, pending
+interviews, sample data, inactive sign-in and preview-only contributions.
+Minor text, control and edge rendering differences await design review.
+11J changed no UI. Both local servers passed navigation through all five
+defaults in the Windows browser with no console errors and Send disabled.
+
+### Commands and results
+
+Windows used the project environment. Ubuntu used a separate WSL clone
+with all 114 working files copied over, both hooks marked executable and
+`git add -- app config.py main.py` **in the disposable clone only** to meet
+the package input checks. The 103 non-Markdown files matched byte for byte.
+Their combined SHA-256 using the [Phase 10 method](#linux-verification) was
+`7ab66ddb8a0a6ca04c36cf2cd489015c9c26f541defba2e778e61e60e4661fcb`.
+The suites ran before the documentation edits. This is local evidence only.
+
+From the project root, `python` means `.\.venv\Scripts\python.exe` on
+Windows and `.venv/bin/python` on Ubuntu. Stop each server after review.
+
+```text
+python -m flask run
+python -m pytest tests/test_app.py tests/test_site.py tests/test_package.py tests/test_pre_commit.py tests/test_dev_build.py tests/test_release.py
+python scripts/check.py all
+```
+
+| Platform | Flask on 127.0.0.1:5173 | Focused tests | Full checks including startup and 90% coverage floor |
+| --- | --- | --- | --- |
+| Windows x64, Python 3.12.10 | Served all five pages. Stopped manually, exit 1. | 258 passed, exit 0 | 439 passed, 98.26%, exit 0. Pytest warned it could not write the node ID cache (WinError 5). |
+| Ubuntu 24.04.3 x64, Python 3.12.3 | Served all five pages. Stopped with SIGTERM, exit 143. | 258 passed, exit 0 | 439 passed, 98.26%, exit 0. |
+
+The Windows server required targeted termination after Ctrl+C and
+Stop-Process did not stop it. WSL initially denied sandbox access. A first
+shell invocation lost its output path and the temporary clone later became
+unavailable. The successful run used direct Bash execution in a fresh
+private home-directory clone, the [pip fallback](../development/setup.md#linux-setup),
+locked development install and verified Gitleaks 8.30.1. Both platforms
+passed source and local history scans. Audits covered nine runtime packages
+each and 57 Windows or 56 Linux development packages.
+
+### Linux ZIP evidence
+
+The following [7A rehearsal](release-runbook.md#rehearse-the-extracted-linux-zip-locally-7a)
+commands exited 0. Here `$out` is the separate local `phase-11j/` evidence
+folder beside `phase-11i/` in the project workspace. Its logs, probe and
+inventory are outside the repository and absent from a fresh clone.
+
+```bash
+python -m scripts.package build build/phase11j.zip --build-id local-11j
+python -m scripts.artifact build/phase11j.zip --build-id local-11j --output build/phase11j.cdx.json
+python3.12 -m venv --without-pip build/probe
+build/probe/bin/python -m scripts.package verify build/phase11j.zip --build-id local-11j
+sha256sum build/phase11j.zip build/phase11j.cdx.json
+build/probe/bin/python "$out/probe.py" build/phase11j.zip "$out/../phase-11i/inventory.json"
+```
+
+The same verify command with `--build-id wrong-id` exited 1 as expected.
+Gitleaks passed and the CycloneDX inventory matched nine locked distributions.
+
+| Local evidence | SHA-256 |
+| --- | --- |
+| `build/phase11j.zip` | `16a63266d85a7b02b64c130d0fa19d0e68d4c65a0625bedf64dd3881f217acc9` |
+| `build/phase11j.cdx.json` | `2bc3d20aef910e9135439bb8541926af453b3333a490e54f379687449fd29ad7` |
+
+Isolated Gunicorn served the five defaults and all 13 explicit selections
+as HTML with the expected active links. Four invalid choices returned 404.
+Home included `main[data-page="home"]`. Health returned 200,
+`{"build":"local-11j"}` and `Cache-Control: no-store`. All ten static hashes
+matched, including all eight original assets. The MP4 returned 206 and
+the exact first 32 bytes of 19,073,708. The ZIP excluded all export paths.
+See `zip.log`, `windows-{focused,all}.log` and `linux-{focused,all}.log`.
+
+### Release decisions still open
+
+| Owner | Evidence needed before rollout |
+| --- | --- |
+| Design, content and licensing owners | Accept the visible differences and confirm the [internal audience and direct asset rights](slot-preparation.md#confirm-the-internal-audience). |
+| Application owner and operator | No remaining root JSON consumer was found in the application, scripts or tests. External clients, previous build ID, response and retained package are unknown. Resolve the [previous build check](release-runbook.md#check-the-previous-build), including a separate bootstrap decision for empty slots. |
+| Maintainer and independent developer | Review the exact MP4 exception and complete revision. Repeat the [clean checkout](../development/setup.md#independent-checkout-walkthrough) and ZIP rehearsal independently. |
+| Validation owner and pipeline administrator | Review protected scripts and rotate trusted fingerprints together. Prove target image, branch policies, access and slot controls in an authorized sandbox. |
+| Release operator and independent approver | Use the [protected dev build](release-runbook.md#build-once-on-protected-dev-7b), validate it in staging and recheck the same pinned artifact after the approved main merge. Require external approval, verify both slots and preserve the reservation through verification or recovery. |
+
+No Azure connection, deployment or release approval occurred. Never promote
+the local ZIP. The [earlier open decisions](#azure-decisions-still-open) still apply.
+
 ## Phase 10 handoff
 
 **Review pending.** The source is the uncommitted `codex/restructure` tree

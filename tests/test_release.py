@@ -13,8 +13,8 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import cast
+from unittest.mock import MagicMock, patch
 from unittest.mock import call as probe_call
-from unittest.mock import patch
 from zipfile import ZipFile
 
 import pytest
@@ -537,6 +537,129 @@ def test_recovery_probe_failure_stays_frozen(pair: Pair, fault: str) -> None:
     assert pair.writes == ["deploy", "deployment"] + (
         ["deployment"] if fault == "restored" else []
     )
+
+
+def http_reply(body: bytes, mime: str, status: int = 200) -> MagicMock:
+    response = MagicMock(status=status)
+    response.headers.get_content_type.return_value = mime
+    response.getheader.return_value = "no-store"
+    response.read.side_effect = lambda limit: body[:limit]
+    return response
+
+
+HOME = b'<body><main data-page="home">Welcome</main></body>'
+
+
+@pytest.mark.parametrize(
+    ("body", "mime", "status"),
+    [
+        (HOME, "text/html", 302),
+        (HOME, "text/plain", 200),
+        (b'{"name":"The Thread to Knowledge"}', "application/json", 200),
+        (b"<body><main>Unrelated site</main></body>", "text/html", 200),
+        (b"<body><form><input type=password></form></body>", "text/html", 200),
+        (HOME.replace(b"Welcome", b"<form>Log in</form>"), "text/html", 200),
+        (HOME.replace(b"home", b"story"), "text/html", 200),
+        (b"<!--" + HOME + b"-->", "text/html", 200),
+        (b"<script>" + HOME + b"</script>", "text/html", 200),
+        (b"<template>" + HOME + b"</template>", "text/html", 200),
+        (HOME.split(b"</main>")[0], "text/html", 200),
+        (HOME + b" " * (1024 * 1024), "text/html", 200),
+    ],
+)
+def test_reject_invalid_home(body: bytes, mime: str, status: int) -> None:
+    client = MagicMock()
+    client.getresponse.return_value = http_reply(body, mime, status)
+    with pytest.raises(ValueError):
+        package.probe(client, "701")
+    client.request.assert_called_once_with("GET", "/")
+    client.close.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    ("body", "mime", "cache"),
+    [
+        (b'{"build":"700"}', "application/json", "no-store"),
+        (b'{"build":"701","extra":1}', "application/json", "no-store"),
+        (b'{"build":"701"}', "text/html", "no-store"),
+        (b'{"build":"701"}', "application/json", "public"),
+        (b'{"build":"701"}' + b" " * 4096, "application/json", "no-store"),
+    ],
+)
+def test_reject_invalid_marker(body: bytes, mime: str, cache: str) -> None:
+    client = MagicMock()
+    health = http_reply(body, mime)
+    health.getheader.return_value = cache
+    client.getresponse.side_effect = [http_reply(HOME, "text/html"), health]
+    with pytest.raises(ValueError):
+        package.probe(client, "701")
+    client.request.assert_called_with("GET", "/healthz")
+
+
+@pytest.mark.parametrize("failure", [False, True])
+def test_html_slot_checks_and_recovery(
+    candidate: tuple[Path, Pin], failure: bool
+) -> None:
+    pair = Pair(candidate)
+    folder, previous = retained_release(pair)
+    requests: list[tuple[str, str, str]] = []
+    page = b"<html><head>" + b" " * 8192 + b"</head>" + HOME + b"</html>"
+
+    def connect(host: str, timeout: int) -> MagicMock:
+        slot = {
+            "stage.example.invalid": "staging",
+            "live.example.invalid": "production",
+        }[host]
+        client = MagicMock()
+
+        def reply() -> MagicMock:
+            method, path = client.request.call_args.args
+            assert method == "GET"
+            build = pair.live[slot]
+            requests.append((slot, build, path))
+            if path == "/healthz":
+                return http_reply(
+                    json.dumps({"build": build}).encode(), "application/json"
+                )
+            assert path == "/"
+            if failure and slot == "production" and build == "701":
+                return http_reply(b"<body>Sign in</body>", "text/html")
+            return http_reply(page, "text/html")
+
+        client.getresponse.side_effect = reply
+        return client
+
+    def full(slot: str, build: str) -> list[tuple[str, str, str]]:
+        return [(slot, build, "/"), (slot, build, "/healthz")]
+
+    with (
+        patch.object(slots, "azure", side_effect=pair.azure),
+        patch.object(slots, "HTTPSConnection", side_effect=connect),
+        patch.object(time, "sleep"),
+    ):
+        pair.stage()
+        pair.qualify()
+        requests.clear()
+        before = full("staging", "701") + full("production", "700")
+        if not failure:
+            pair.swap()
+            assert requests == before + full("production", "701") + full(
+                "staging", "700"
+            )
+            assert_journal(pair, "verified", active=False)
+            return
+        with pytest.raises(ValueError, match="Post-swap production health failed"):
+            pair.swap()
+        assert requests == before + [("production", "701", "/")] * 3
+        requests.clear()
+        pair.restore(folder, previous)
+        assert requests == (
+            full("staging", "700")
+            + [("production", "701", "/healthz")]
+            + full("production", "700")
+            + [("staging", "701", "/healthz")]
+        )
+        assert_journal(pair, "restored", active=False)
 
 
 def test_bounded_probes(candidate: tuple[Path, Pin]) -> None:

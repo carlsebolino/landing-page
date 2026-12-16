@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 from flask import Flask
+from werkzeug.test import Client
 
 from app import create_app
 from config import Config
@@ -29,8 +30,9 @@ def test_factory_registers_main_blueprint(app: Flask) -> None:
 def test_root_uses_configured_name(app: Flask) -> None:
     response = app.test_client().get("/")
     assert response.status_code == 200
-    assert response.is_json
-    assert response.get_json() == {"name": TestingConfig.APP_NAME}
+    assert response.mimetype == "text/html"
+    assert f"<title>{TestingConfig.APP_NAME}</title>" in response.text
+    assert '<main data-page="home">' in response.text
 
 
 def test_factory_isolates_configuration(app: Flask) -> None:
@@ -58,9 +60,11 @@ def test_invalid_name_prevents_startup(
 def test_wsgi_entry_point() -> None:
     from main import app as application
 
-    response = application.test_client().get("/")
+    response = Client(application).get("/")
     assert response.status_code == 200
-    assert response.get_json() == {"name": Config.APP_NAME}
+    assert response.mimetype == "text/html"
+    assert f"<title>{Config.APP_NAME}</title>" in response.text
+    assert '<main data-page="home">' in response.text
 
 
 def test_health_only_exposes_a_valid_packaged_marker(app: Flask) -> None:
@@ -69,7 +73,10 @@ def test_health_only_exposes_a_valid_packaged_marker(app: Flask) -> None:
         Path(app.root_path).mkdir()
         marker = Path(directory) / "build-id.txt"
         client = app.test_client()
-        assert client.get("/healthz").status_code == 503
+        unavailable = client.get("/healthz")
+        assert unavailable.status_code == 503
+        assert unavailable.get_json() == {"status": "unavailable"}
+        assert unavailable.cache_control.no_store
         marker.write_text("bad marker")
         assert client.get("/healthz").status_code == 503
         marker.write_text("901\n")

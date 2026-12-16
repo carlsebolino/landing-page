@@ -19,7 +19,9 @@ revision and leave sign-off open.
    [Linux setup](#linux-setup). Expect matching installed pins and a clean
    `pip check`. Use the new environment's Python for the remaining commands.
 3. Run `python -m flask run` and visit [the root](http://127.0.0.1:5173/).
-   Expect HTTP 200 and `{"name":"The Thread to Knowledge"}`.
+   Expect HTTP 200 and the Home page with the configured project name in the title.
+   Follow the [five-page walkthrough](#check-the-five-pages) and verify
+   that all [package inputs](../../scripts/package.py) are tracked.
    [Health](http://127.0.0.1:5173/healthz) returns 503 in a source checkout.
    Stop with Ctrl+C. A packaged server must return 200 and the pinned ID.
 4. [Enable both hooks](#enable-pre-commit-checks) in the new clone. Run
@@ -27,7 +29,8 @@ revision and leave sign-off open.
    to exercise real staged blobs and rejected pushes in disposable fixtures.
    An empty hook invocation alone provides no evidence.
 5. Run [all checks](#run-local-quality-checks). Expect exit 0, at least 90%
-   application coverage and both routes at startup. Recheck Git status.
+   application coverage, five page routes, `/healthz` and the static endpoint
+   at startup. Recheck Git status.
    If a command fails, save the exit code and first redacted error, follow
    [troubleshooting](#troubleshooting-and-updates) and record the retry.
 6. Add the reviewer, date, OS, Python version, SHA, commands, outcomes,
@@ -120,6 +123,29 @@ The first application tests measured 91.67% combined statement and branch covera
 The initial floor is 90%. Coverage measures application code, including `main.py` and
 `config.py`, and excludes tests, check scripts and the virtual environment.
 The Flask test client exercises the WSGI app without launching the local development server.
+
+### Check the five pages
+
+Start `python -m flask run` in the configured environment. Open
+[Home](http://127.0.0.1:5173/) and use the navigation to visit each page.
+Try every [selection](../../README.md#explore-the-site). Reload a selected
+URL and check Back and Forward. An unknown selection should return 404.
+
+Check the distinct posters and seek in the video on Home and chapter 1.
+Chapter 2 still says Live but has no recording. Check the pending interviews,
+sample figures and disabled Send button. Switch contribution types using
+dummy text with JavaScript on. The text should remain on screen and no
+submission should occur. Stop Flask before running the focused tests.
+
+```text
+python -m pytest tests/test_app.py tests/test_site.py tests/test_package.py tests/test_pre_commit.py tests/test_dev_build.py tests/test_release.py
+python scripts/check.py all
+```
+
+Check `git status --short --untracked-files=all`. A local render can use
+untracked files that a fresh checkout lacks. The Linux package builder
+rejects untracked, ignored or unstaged application inputs. Confirm the
+reviewed revision includes all required files before signing off.
 
 ### Rehearse release controls locally
 
@@ -235,7 +261,7 @@ Stop the running server before switching modes because both use the same port.
 
 1. Choose **Terminal → Run Task… → Flask: Run**.
 2. **Ctrl+click** the URL in the task output or open [http://127.0.0.1:5173/](http://127.0.0.1:5173/).
-   The root route returns the project name as JSON.
+   The root route renders the Home page as HTML.
 3. To stop, choose **Terminal → Terminate Task…** and select **Flask: Run** if prompted.
 
 The [run task](../../.vscode/tasks.json) reads the app, host and port from `.flaskenv`.
@@ -371,7 +397,7 @@ for the `main:app` entry point, host and port. Keep secrets out of this file.
 .\.venv\Scripts\python.exe -m flask run
 ```
 
-Open [http://127.0.0.1:5173/](http://127.0.0.1:5173/) to see the project name as JSON.
+Open [http://127.0.0.1:5173/](http://127.0.0.1:5173/) to see the Home page.
 Press Ctrl+C to stop the server.
 
 For local debugging with automatic reload, add `--debug`.

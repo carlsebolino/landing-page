@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% macro link(endpoint, style, label=none) %}
+  <a class="{{ style }}"
+     href="{{ url_for(endpoint, **kwargs) }}">{{ label or caller() }}</a>
+{% endmacro %}
+{% macro domain_cards(group) %}
+  <div class="domain-stack">
+    {% for domain in group %}
+      {% call link("main.voices", "card domain-card " ~ domain.slug, domain=domain.slug) %}
+        <span>● {{ domain.name }}</span>
+        <span>"{{ domain.question }}"</span>
+      {% endcall %}
+    {% endfor %}
+  </div>
+{% endmacro %}
+{% block content %}
+  <main data-page="home">
+    <section class="home-hero">
+      <div class="home-wrap">
+        <div class="hero-intro">
+          <div class="hero-label">Grundfos data strategy · led by GT&amp;I</div>
+          <h1>One digital thread for Grundfos</h1>
+          <p>
+            Every product carries its data from specification to recovery. Connected once,
+            governed once, so every function can answer the questions it can't answer today.
+          </p>
+          <div class="home-actions">
+            {{ link('main.story', 'home-button primary', 'Follow the story') }}
+            {{ link('main.progress', 'home-button', 'See where we are') }}
+          </div>
+        </div>
+        <div class="hero-media">
+          {% include "_vision_video.html" %}
+          <div class="hero-caption">
+            <span>Chapter 1 · The vision: one pump, nine lifecycle stages</span>
+            <span>3:23 · narrated</span>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="home-outcomes">
+      <div class="home-wrap">
+        <h2>What this gives the leadership team</h2>
+        <p>Three outcomes to decide on, not a technology programme.</p>
+        <div class="outcome-grid">
+          {% for label, title, description in outcomes %}
+            <div class="outcome">
+              <div>0{{ loop.index }} · {{ label }}</div>
+              <h3>{{ title }}</h3>
+              <p>{{ description }}</p>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+    </section>
+    <section class="home-wrap home-story">
+      <div class="home-heading">
+        <div>
+          <h2>The story in four chapters</h2>
+          <p>From why, to how, to how you join. About 15 minutes in total.</p>
+        </div>
+        {{ link('main.story', 'home-link', 'Open the story →') }}
+      </div>
+      <div class="chapter-grid">
+        {% for chapter in chapters %}
+          {% set style = "card chapter-card" ~ (" live" if chapter.live else "") %}
+          {% call link("main.story", style, chapter=chapter.number) %}
+            <span class="chapter-dot">{{ chapter.number }}</span>
+            <div class="chapter-summary">
+              <div class="card-meta">
+                <span>{{ chapter.kicker }}</span>
+                <span>{{ chapter.status }}</span>
+              </div>
+              <h3>{{ chapter.title }}</h3>
+              <p>{{ chapter.blurb }}</p>
+            </div>
+          {% endcall %}
+        {% endfor %}
+      </div>
+    </section>
+    <section class="home-domains">
+      <div class="home-wrap">
+        <h2>Who drives it, who's in</h2>
+        <p>
+          GT&amp;I orchestrates, with GPLM at the core of product data. The domains bring
+          the questions and own their data. Domain interviews are pending.
+        </p>
+        <div class="domain-grid">
+          {{ domain_cards(domains[:2]) }}
+          <div class="orchestration">
+            <div class="orchestration-label">ORCHESTRATION</div>
+            <div class="orchestration-title">GT&amp;I</div>
+            <strong>incl. GPLM, driver of the data Community of Practice</strong>
+            <div class="orchestration-description">Enterprise Data Model · governed semantic layer · common data platform · PoV Factory</div>
+            <div class="orchestration-note">Community of Practice: GPLM with the data domains and IS</div>
+          </div>
+          {{ domain_cards(domains[2:]) }}
+        </div>
+        <p class="domain-note">
+          Questions shown are placeholders: replace each with the one the domain
+          names in its interview.
+        </p>
+      </div>
+    </section>
+    <section class="home-progress">
+      <div class="home-wrap">
+        <div class="home-heading">
+          <h2>Where we are</h2>
+          {{ link('main.progress', 'home-link', 'Full progress view →') }}
+        </div>
+        <div class="progress-grid">
+          {% for label, value, description in progress %}
+            <div class="progress-summary">
+              <strong>{{ label }}</strong>
+              <span class="summary-value">{{ value }}</span>
+              <span>{{ description }}</span>
+            </div>
+          {% endfor %}
+        </div>
+        <p>Sample figures · Last updated [date] by the GT&amp;I data strategy team.</p>
+      </div>
+    </section>
+    <section class="home-wrap home-contribute">
+      <div>
+        <h2>Got a question the thread should answer?</h2>
+        <p>Preview an idea, a use case or a PoV proposal. Sending is disabled.</p>
+      </div>
+      <div class="home-actions">
+        {{ link("main.contribute", "home-button primary", "Share an idea", type="idea") }}
+        {{ link("main.contribute", "home-button", "Propose a PoV", type="pov") }}
+      </div>
+    </section>
+  </main>
+  <footer class="home-footer">
+    <div class="home-wrap">
+      <span>Owned by Group Technology &amp; Innovation and Global Product Lifecycle Management · internal only</span>
+      <span>Contact: [team mailbox] · Entra ID not connected</span>
+    </div>
+  </footer>
+{% endblock %}

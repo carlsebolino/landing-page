@@ -1,8 +1,8 @@
 # The Thread to Knowledge
 
-A small Flask JSON service for CPython 3.12 x64 on Windows and Linux.
-[`main.py`](main.py) exposes `main:app`. A local `GET /` returns
-`{"name":"The Thread to Knowledge"}`. Expect HTTP 503 from `/healthz` until
+A Flask application for CPython 3.12 x64 on Windows and Linux.
+[`main.py`](main.py) exposes `main:app`. A local `GET /` renders the Home page
+as HTML. Expect HTTP 503 from `/healthz` until
 the Linux package supplies its build marker.
 
 ## Start locally
@@ -14,6 +14,34 @@ or [Bash](docs/development/setup.md#linux-setup). Before review run
 `.\.venv\Scripts\python.exe scripts/check.py all` on Windows or
 `.venv/bin/python scripts/check.py all` on Linux. The audit needs PyPI access.
 
+With the project environment active, run `python -m flask run` from the
+repository root. Stop it with **Ctrl+C** before running checks.
+
+## Explore the site
+
+| Screen | Example link | Selections, default first |
+| --- | --- | --- |
+| Home | [/](http://127.0.0.1:5173/) | Links to all four sections |
+| The story | [/story?chapter=1](http://127.0.0.1:5173/story?chapter=1) | `1`, `2`, `3`, `4` |
+| Domain voices | [/voices?domain=finance](http://127.0.0.1:5173/voices?domain=finance) | `finance`, `manufacturing`, `customer`, `lab-verification` |
+| Progress | [/progress?view=pipeline](http://127.0.0.1:5173/progress?view=pipeline) | `workstreams`, `pipeline` |
+| Contribute | [/contribute?type=idea](http://127.0.0.1:5173/contribute?type=idea) | `idea`, `pov`, `suggestion` |
+
+Only chapter 1 has video. The interviews are pending and the progress figures
+are examples. Contribute previews the fields for each choice. Sending is
+disabled. The application has no login and saves or emails nothing.
+
+Edit [shared content](app/main/content.py) and [Jinja templates](app/templates/).
+Flask serves [site.css](app/static/css/site.css), [site.js](app/static/js/site.js)
+and eight original assets from [app/static/assets/](app/static/assets/).
+The four fonts, logo, two posters and shared MP4 live in `fonts/`, `images/`
+and `video/`. Anyone with site access can request those files directly.
+Keep the site internal pending [audience and media review](docs/operations/slot-preparation.md#confirm-the-internal-audience).
+
+The original design export, when present, is reference material. Its five
+HTML files, `FrontEnd/`, root `assets/` and `_runtime/` stay outside the ZIP.
+Use Flask for local viewing. No frontend build or export scripts are needed.
+
 ## Develop and review
 
 - [Windows setup](docs/development/setup.md) · [Linux setup](docs/development/setup.md#linux-setup)
@@ -22,7 +50,7 @@ or [Bash](docs/development/setup.md#linux-setup). Before review run
 - [Pull request validation and tamper tests](docs/operations/release-runbook.md#pull-request-build-validation-5b-and-5c)
 - [Build once on dev and promote the same ZIP](docs/operations/release-runbook.md#build-once-on-protected-dev-7b)
 - [Independent checkout walkthrough](docs/development/setup.md#independent-checkout-walkthrough)
-- [Phase 10 handoff](docs/operations/acceptance.md) · [25 acceptance scenarios](docs/operations/acceptance.md#acceptance-criteria-in-original-order)
+- [Phase 11J handoff](docs/operations/acceptance.md#phase-11j-handoff) · [Phase 10 evidence](docs/operations/acceptance.md#phase-10-handoff) · [25 acceptance scenarios](docs/operations/acceptance.md#acceptance-criteria-in-original-order)
 - [Manage dependencies, audit findings and release inventories](docs/development/dependencies.md)
 - [Run or debug in VS Code](docs/development/setup.md#run-or-debug-in-vs-code)
 - [Lint and format Python in VS Code](docs/development/setup.md#lint-and-format-python-in-vs-code)

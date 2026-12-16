@@ -96,7 +96,17 @@ def test_extracts_only_runtime_and_app_at_zip_root(archive: Path) -> None:
         assert (site / "app/main/routes.py").is_file()
         assert (site / "app/main/extra.py").is_file()
         assert (site / "app/templates/base.html").is_file()
+        for template in (
+            "home",
+            "story",
+            "voices",
+            "progress",
+            "contribute",
+            "_missing_video",
+        ):
+            assert (site / f"app/templates/{template}.html").is_file()
         assert (site / "app/static/css/site.css").is_file()
+        assert (site / "app/static/js/site.js").is_file()
         assert {
             path.name: hashlib.sha256(path.read_bytes()).hexdigest()
             for path in (site / "app/static/assets").rglob("*")

@@ -8,12 +8,8 @@
     </a>
     <nav aria-label="Main">
       {% for endpoint, label in links %}
-        {% if endpoint is registered_endpoint %}
-          <a href="{{ url_for(endpoint) }}"
-             {% if request.endpoint == endpoint %}aria-current="page"{% endif %}>{{ label }}</a>
-        {% else %}
-          <span aria-disabled="true">{{ label }}</span>
-        {% endif %}
+        <a href="{{ url_for(endpoint) }}"
+           {% if request.endpoint == endpoint %}aria-current="page"{% endif %}>{{ label }}</a>
       {% endfor %}
     </nav>
     <div class="nav-identity">

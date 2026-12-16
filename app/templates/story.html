@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}The story · {{ super() }}{% endblock %}
+{% block content %}
+  <main data-page="story" class="companion wrap row story">
+    <aside>
+      <div class="eyebrow">THE STORY</div>
+      <nav class="stack chapter-list" aria-label="Chapters">
+        {% for chapter in chapters %}
+          <a data-choice
+             href="{{ url_for('main.story', chapter=chapter.number) }}"
+             {% if chapter.live %}class="live"{% endif %}
+             {% if chapter == current %}aria-current="true"{% endif %}>
+            <span class="chapter-dot">{{ chapter.number }}</span>
+            <span class="stack">
+              <span class="label">{{ chapter.kicker }}</span>
+              <strong>{{ chapter.title }}</strong>
+              <span>{{ "3:23" if chapter.number == 1 else "[length]" }} · {{ chapter.status|lower }}</span>
+            </span>
+          </a>
+        {% endfor %}
+      </nav>
+      <div class="note">
+        <strong>Built in the open.</strong> Draft chapters are marked. Tell us what's missing
+        on <a href="{{ url_for('main.contribute') }}">Contribute</a>.
+      </div>
+    </aside>
+    <article class="stack" data-panel aria-live="polite">
+      <div class="stack">
+        <div class="row story-status">
+          <span class="label">CHAPTER {{ current.number }} · {{ current.kicker }}</span>
+          <span class="badge{{ ' live' if current.live }}">{{ current.status }}</span>
+        </div>
+        <h1>{{ current.title }}</h1>
+        <p class="lead">{{ current.lead }}</p>
+      </div>
+      {% if current.number == 1 %}
+        {% include "_vision_video.html" %}
+      {% else %}
+        {% with media_label=current.video_label, availability="Video unavailable" %}
+          {% include "_missing_video.html" %}
+        {% endwith %}
+      {% endif %}
+      <div class="ideas">
+        {% for title, description in current.ideas %}
+          <div class="stack">
+            <h3>{{ title }}</h3>
+            <p>{{ description }}</p>
+          </div>
+        {% endfor %}
+      </div>
+      <div class="row related">
+        <div class="stack">
+          <div class="label">WHAT IT MEANS FOR YOUR FUNCTION</div>
+          <p>{{ current.for_you }}</p>
+        </div>
+        <a class="stack" href="{{ url_for('main.voices', domain=voice.slug) }}">
+          <div class="label">RELATED VOICE</div>
+          <p>{{ voice.name }}: {{ current.quote }}</p>
+          <strong>View the domain question →</strong>
+        </a>
+      </div>
+      <nav class="chapter-steps" aria-label="Chapter navigation">
+        <a id="previous"
+           data-step
+           href="{{ url_for('main.story', chapter=previous.number) }}">← Previous chapter</a>
+        <a id="next"
+           data-step
+           href="{{ url_for('main.story', chapter=following.number) }}">Next chapter →</a>
+      </nav>
+    </article>
+  </main>
+{% endblock %}

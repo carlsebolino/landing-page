@@ -45,7 +45,7 @@ def probe(slot: str, expected: str, *, marker_only: bool = False) -> None:
         client = HTTPSConnection(host, timeout=8)
         try:
             if marker_only:
-                package.check_response(client, "/healthz", {"build": expected})
+                package.check_health(client, expected)
             else:
                 package.probe(client, expected)
             print(f"{slot} verified for build {expected}", flush=True)

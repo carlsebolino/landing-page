@@ -6,6 +6,22 @@ administrator needs separate authorization for a disposable sandbox. Use
 synthetic data and an inert job target throughout. Never test writes against
 live production.
 
+## Confirm the internal audience
+
+**Pending owner confirmation.** Before exposing either host, record who
+may view the internal text, examples, logo, posters, four fonts and video.
+Have the content and licensing owners confirm direct file access for that
+audience. Flask serves files under `/static/` without a login. The Entra
+label and disabled Send button provide no access control.
+
+In an authorized sandbox, have the slot administrator test the approved
+and excluded audiences on each hostname. Check the [five pages](../../README.md#explore-the-site),
+stylesheet, script and direct URLs under `/static/assets/{fonts,images,video}/`.
+Include a video range request. Record the audience, host, build, UTC time,
+response codes and reviewer. Require the intended access restrictions on
+every path, including after warm-up and swap. Stop if an excluded audience
+can read content or an authorized probe reaches a login screen.
+
 ## Set up the pair
 
 1. Record the existing configuration, effective access and recovery owner in
@@ -19,7 +35,9 @@ live production.
    outside the checkout and deny queue-time overrides. Store lowercase DNS
    names without schemes, paths or ports. Check `https://<STAGING_HOST>/` and
    `https://<PRODUCTION_HOST>/` and their respective `/healthz` URLs. Reject
-   aliases routing both names to the same slot. Retain the previous build ID.
+   aliases routing both names to the same slot. Retain the previous build ID,
+   archive digest and observed root response. Follow the [previous build
+   check](release-runbook.md#check-the-previous-build) before any write.
 3. In each slot's **Configuration** and **Environment variables**, check the
    following settings. Save and reread both slots after restart.
 
