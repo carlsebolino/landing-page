@@ -129,24 +129,28 @@
       "problemMatcher": []
     },
     {
+      "label": "Jinja: Check Formatting",
+      "detail": "Preview formatting changes and lint Jinja templates without writing files.",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/bin/python",
+      "windows": {
+        "command": "${workspaceFolder}/.venv/Scripts/python.exe"
+      },
+      "args": ["scripts/format_templates.py"],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    },
+    {
       "label": "Jinja: Format and Lint",
       "detail": "Format Jinja templates under app/ and report remaining lint issues.",
       "type": "process",
-      "command": "powershell.exe",
-      "args": [
-        "-NoProfile",
-        "-NonInteractive",
-        "-Command",
-        "$ErrorActionPreference = 'Stop';",
-        "$templates = @(Get-ChildItem -LiteralPath app -Recurse -File | Where-Object {",
-        "  $_.Extension -in '.jinja', '.jinja2', '.j2' -or ($_.Extension -eq '.html' -and $_.FullName -like '*\\templates\\*')",
-        "} | Select-Object -ExpandProperty FullName);",
-        "if (-not $templates) { Write-Host 'No Jinja templates found under app/.'; exit 0 };",
-        ".\\.venv\\Scripts\\python.exe -m djlint --reformat @templates;",
-        "if ($LASTEXITCODE -notin 0, 1) { exit $LASTEXITCODE };",
-        ".\\.venv\\Scripts\\python.exe -m djlint --check --lint @templates;",
-        "exit $LASTEXITCODE"
-      ],
+      "command": "${workspaceFolder}/.venv/bin/python",
+      "windows": {
+        "command": "${workspaceFolder}/.venv/Scripts/python.exe"
+      },
+      "args": ["scripts/format_templates.py", "--write"],
       "options": {
         "cwd": "${workspaceFolder}"
       },

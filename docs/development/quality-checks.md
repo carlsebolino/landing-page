@@ -62,8 +62,9 @@ the first redacted failure and the retry result with the reviewed commit.
 | `python scripts/check.py startup` | List Flask routes in the current environment. Expect five pages, health and static. This command does not start an HTTP server. |
 | `python scripts/check.py maintenance` | Generate the advisory [maintenance report](dependencies.md#review-maintenance-signals) at `build/maintenance.json`. This runs separately from `all`. |
 
-For Jinja edits, the separate [VS Code task](setup.md#lint-and-format-jinja-in-vs-code)
-formats and lints templates. Review its changes. Use the
+For Jinja edits, run **Jinja: Check Formatting** or `python scripts/format_templates.py`
+separately from `all`. To apply formatting, run **Jinja: Format and Lint** and review
+the [template changes](../features/jinja-formatting.md). Use the
 [browser walkthrough](setup.md#check-the-five-pages) for interactions.
 
 ## Why local and PR results can differ

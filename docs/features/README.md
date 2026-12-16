@@ -9,6 +9,7 @@ this index and from the guide where a reader would look for it.
 
 - [Existing site screens and example URLs](../../README.md#explore-the-site)
 - [Route selections and defaults](../application/architecture.md#route-behavior)
+- [Jinja formatting in VS Code and the terminal](jinja-formatting.md)
 
 ## Write a feature guide
 

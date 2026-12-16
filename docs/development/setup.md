@@ -375,19 +375,20 @@ annotations both fail in a temporary example.
 
 ## Lint and format Jinja in VS Code
 
-If you already set up the project, install the **Jinja** and **djLint** workspace
-recommendations and rerun **Terminal → Run Task… → Flask: Set Up Project**. This installs
-djLint in the existing `.venv`.
+1. Open the repository root and install **Python**, **Jinja** and **djLint** from the
+   [workspace recommendations](../../.vscode/extensions.json). Complete the
+   [Windows setup](#first-time-setup-in-vs-code) or [Linux setup](#linux-setup).
+2. Run **Python: Select Interpreter** from the Command Palette and select
+   `.venv\Scripts\python.exe` on Windows or `.venv/bin/python` on Linux or WSL.
+   The [djLint extension](https://github.com/djlint/djlint-vscode#which-djlint-is-used)
+   can then use the same version as the project tasks.
+3. Open [home.html](../../app/templates/home.html). Check for **Jinja HTML** in the
+   status bar. **Shift+Alt+F** on Windows runs **Format Document**. **Ctrl+S** formats
+   the whole file. Open **Problems** with **Ctrl+Shift+M** to see lint findings.
 
-Open an HTML file in a `templates` folder or a file ending in `.jinja`, `.jinja2` or `.j2`.
-The language mode in the status bar should say **Jinja HTML**. Press **Ctrl+S** to format
-the file and **Ctrl+Shift+M** to see lint findings in **Problems**.
-
-To process all matching templates under `app/`, save your work and choose
-**Terminal → Run Task… → Jinja: Format and Lint**. The task exits successfully if there
-are no templates yet. [djLint](https://djlint.com/docs/getting-started/) formats templates
-using the Jinja profile in [pyproject.toml](../../pyproject.toml). Review the changes in
-**Source Control** and fix any remaining lint findings by hand.
+For a read-only preview, choose **Terminal → Run Task… → Jinja: Check Formatting**.
+See [Jinja formatting](../features/jinja-formatting.md) for the write task, terminal
+commands, a format-on-save example and help with Restricted Mode.
 
 ## Optional PowerShell setup and launch
 

@@ -1,7 +1,7 @@
 {
   "python.defaultInterpreterPath": "${workspaceFolder}/.venv",
   "ruff.importStrategy": "fromEnvironment",
-  "djlint.pythonPath": "${workspaceFolder}/.venv/Scripts/python.exe",
+  "djlint.useVenv": true,
   "djlint.useEditorIndentation": false,
   "files.associations": {
     "**/templates/**/*.html": "jinja-html",
@@ -12,6 +12,8 @@
   "[jinja-html]": {
     "editor.defaultFormatter": "monosans.djlint",
     "editor.formatOnSave": true,
+    "editor.formatOnSaveMode": "file",
+    "editor.detectIndentation": false,
     "editor.tabSize": 2,
     "editor.insertSpaces": true,
     "djlint.enableLinting": true,

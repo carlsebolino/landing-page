@@ -81,7 +81,7 @@ and [Flask tests explained](https://chatgpt.com/space/page_aff4ad7d9480819196d36
 - [Run or debug in VS Code](docs/development/setup.md#run-or-debug-in-vs-code)
 - [Lint and format Python in VS Code](docs/development/setup.md#lint-and-format-python-in-vs-code)
 - [Check Python types](docs/development/setup.md#check-python-types)
-- [Lint and format Jinja in VS Code](docs/development/setup.md#lint-and-format-jinja-in-vs-code)
+- [Set up Jinja in VS Code](docs/development/setup.md#lint-and-format-jinja-in-vs-code) · [Preview and apply template formatting](docs/features/jinja-formatting.md)
 - [Application structure](docs/application/architecture.md)
 - [Coding agent instructions](docs/agents/instructions.md)
 
