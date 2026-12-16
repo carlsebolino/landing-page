@@ -7,6 +7,8 @@ import re
 import subprocess
 import sys
 import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from http.client import HTTPException, HTTPSConnection
 from pathlib import Path
 
@@ -21,6 +23,87 @@ from scripts import (
 )
 
 DEV = "refs/heads/dev"
+SAFE_FIELDS = frozenset(
+    [
+        "results",
+        "pullRequestId",
+        "status",
+        "mergeStatus",
+        "targetRefName",
+        "repository",
+        "id",
+        "lastMergeCommit",
+        "commitId",
+        "completionOptions",
+        "mergeStrategy",
+        "reviewers",
+        "configuration",
+        "isEnabled",
+        "isBlocking",
+        "type",
+        "settings",
+        "scope",
+        "BUILD_SOURCEVERSION",
+        "BUILD_REASON",
+        "BUILD_SOURCEBRANCH",
+        "BUILD_REPOSITORY_PROVIDER",
+        "SYSTEM_JOBATTEMPT",
+        "SYSTEM_STAGEATTEMPT",
+        "BUILD_BUILDID",
+        "DEV_DEFINITION_ID",
+        "SYSTEM_DEFINITIONID",
+        "SYSTEM_TEAMPROJECTID",
+        "BUILD_REPOSITORY_ID",
+        "BUILD_ARTIFACTSTAGINGDIRECTORY",
+        "VALIDATOR_ORGANIZATION",
+        "VALIDATOR_PROJECT_ID",
+        "VALIDATOR_REPOSITORY_ID",
+        "TTK_MAINTAINERS_ID",
+        "SYSTEM_ACCESSTOKEN",
+    ]
+)
+
+
+class VerificationError(ValueError):
+    """Safe diagnostic for dev CI. Other release callers still catch ValueError."""
+
+
+def failure_reason(error: Exception) -> str:
+    # Never format raw exceptions, response data, URLs or arbitrary missing keys.
+    if isinstance(error, validate_main_pr.LookupStatusError):
+        return f"HTTP {error.status:d}"
+    if isinstance(error, KeyError):
+        key = error.args[0] if error.args else None
+        if isinstance(key, str) and key in SAFE_FIELDS:
+            return f"missing {key}"
+        return "missing required field"
+    if isinstance(error, (json.JSONDecodeError, UnicodeDecodeError)):
+        return "invalid response encoding or JSON"
+    if isinstance(error, TimeoutError):
+        return "request timed out"
+    if isinstance(error, subprocess.SubprocessError):
+        return "subprocess failed"
+    if isinstance(error, (OSError, HTTPException)):
+        return "connection or I/O failure"
+    return "invalid metadata"
+
+
+@contextmanager
+def diagnose(step: str) -> Iterator[None]:
+    try:
+        yield
+    except VerificationError:
+        raise
+    except (
+        KeyError,
+        TypeError,
+        ValueError,
+        OSError,
+        HTTPException,
+        RecursionError,
+        subprocess.SubprocessError,
+    ) as exc:
+        raise VerificationError(f"{step} failed ({failure_reason(exc)}).") from None
 
 
 def check_checkout(commit: str) -> None:
@@ -62,7 +145,7 @@ def check_context() -> str:
     return commit
 
 
-def merged_pr(base: str, commit: str, token: str) -> object:
+def merge_pr_id(base: str, commit: str, token: str) -> int:
     # The query is read-only. Match the commit that completed the PR, including squash.
     connection = HTTPSConnection("dev.azure.com", timeout=10)
     try:
@@ -79,15 +162,35 @@ def merged_pr(base: str, commit: str, token: str) -> object:
         )
         response = connection.getresponse()
         if response.status != 200:
-            raise HTTPException("Merge query failed")
+            raise validate_main_pr.LookupStatusError(response.status)
         (result,) = json.loads(response.read())["results"]
-        (match,) = result[commit]
+        if not isinstance(result, dict):
+            raise TypeError("Invalid merge query result")
+        matches = result.get(commit, [])
+        if not isinstance(matches, list):
+            raise TypeError("Invalid PR matches")
+        if not matches:
+            raise VerificationError("Merge query found no PR for the build commit.")
+        if len(matches) != 1:
+            raise VerificationError(
+                "Merge query found multiple PRs for the build commit."
+            )
+        (match,) = matches
         number = match["pullRequestId"]
         if type(number) is not int or number <= 0:
             raise ValueError("Invalid PR ID")
+        return number
     finally:
         connection.close()
-    pr = validate_main_pr.lookup(f"{base}/pullrequests/{number}?api-version=7.1", token)
+
+
+def merged_pr(base: str, commit: str, token: str) -> object:
+    with diagnose("Merge query"):
+        number = merge_pr_id(base, commit, token)
+    with diagnose("PR details lookup"):
+        pr = validate_main_pr.lookup(
+            f"{base}/pullrequests/{number}?api-version=7.1", token
+        )
     if not isinstance(pr, dict) or pr.get("pullRequestId") != number:
         raise SystemExit("Inconsistent pull request identity.")
     return pr
@@ -180,10 +283,18 @@ def authorize(commit: str) -> None:
         and pr["completionOptions"].get("bypassPolicy", False) is False
         and not pr["completionOptions"].get("bypassReason")
         and pr["completionOptions"]["mergeStrategy"] == "squash"
-        and pr_approved(pr["reviewers"])
-        and approved_policy(pr["pullRequestId"], DEV)
     ):
-        raise SystemExit("Missing approved dev merge evidence.")
+        raise SystemExit(
+            "PR details must confirm a squash merge into dev without bypass."
+        )
+    with diagnose("TTK_MAINTAINERS_ID validation"):
+        validate_main_pr.identifier(env["TTK_MAINTAINERS_ID"])
+    with diagnose("PR reviewer validation"):
+        if not pr_approved(pr["reviewers"]):
+            raise SystemExit("PR votes do not confirm maintainer approval.")
+    with diagnose("Branch policy evaluation"):
+        if not approved_policy(pr["pullRequestId"], DEV):
+            raise SystemExit("Blocking policies do not confirm maintainer approval.")
     print(f"Confirmed completed dev PR for {commit}.")
 
 
@@ -222,34 +333,33 @@ def assemble(commit: str, build_id: str, staging: Path) -> None:
 
 def main() -> None:
     try:
-        commit = check_context()
-        build_id = os.environ["BUILD_BUILDID"]
-        staging = Path(os.environ["BUILD_ARTIFACTSTAGINGDIRECTORY"])
+        with diagnose("CI context and checkout"):
+            commit = check_context()
+            build_id = os.environ["BUILD_BUILDID"]
+            staging = Path(os.environ["BUILD_ARTIFACTSTAGINGDIRECTORY"])
         # A one-use handoff within the same clean job, never part of the artifact.
         receipt = staging / "approved-dev"
         expected = f"{build_id} {commit}"
         match sys.argv[1:]:
             case ["authorize"]:
-                authorize(commit)
-                with receipt.open("x", encoding="ascii") as stream:
+                with diagnose("Dev PR authorization"):
+                    authorize(commit)
+                with (
+                    diagnose("Saving dev approval"),
+                    receipt.open("x", encoding="ascii") as stream,
+                ):
                     stream.write(expected)
             case ["assemble"]:
-                if receipt.read_text(encoding="ascii") != expected:
-                    raise SystemExit("Approval does not match this run and commit.")
-                receipt.unlink()
-                assemble(commit, build_id, staging)
+                with diagnose("Reading dev approval"):
+                    if receipt.read_text(encoding="ascii") != expected:
+                        raise SystemExit("Approval does not match this run and commit.")
+                    receipt.unlink()
+                with diagnose("Dev candidate assembly"):
+                    assemble(commit, build_id, staging)
             case _:
                 raise SystemExit("Use authorize or assemble.")
-    except (
-        KeyError,
-        TypeError,
-        ValueError,
-        OSError,
-        HTTPException,
-        RecursionError,
-        subprocess.SubprocessError,
-    ):
-        raise SystemExit("Cannot verify CI metadata, checks or candidate.") from None
+    except VerificationError as exc:
+        raise SystemExit(str(exc)) from None
 
 
 if __name__ == "__main__":
