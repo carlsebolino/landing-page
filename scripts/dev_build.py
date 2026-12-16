@@ -161,7 +161,8 @@ def merge_pr_id(base: str, commit: str, token: str) -> int:
             },
         )
         response = connection.getresponse()
-        if response.status != 200:
+        # Azure also returns 201 for this POST. Both require an exact PR match.
+        if response.status not in (200, 201):
             raise validate_main_pr.LookupStatusError(response.status)
         (result,) = json.loads(response.read())["results"]
         if not isinstance(result, dict):
