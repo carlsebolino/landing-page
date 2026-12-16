@@ -89,18 +89,34 @@ def merged_pr(base: str, commit: str, token: str) -> object:
     return pr
 
 
-def independent_approval(author: str, reviewers: object) -> bool:
+def credited_to_contributors(groups: object) -> bool:
+    """Check Azure's vote attribution against the protected group identity."""
+    if not isinstance(groups, list) or not os.environ.get("TTK_CONTRIBUTOR_ID"):
+        return False
+    expected = validate_main_pr.identifier(os.environ["TTK_CONTRIBUTOR_ID"])
+    return any(
+        isinstance(group, dict)
+        and isinstance(group.get("id"), str)
+        and group["id"].lower() == expected
+        for group in groups
+    )
+
+
+def pr_approved(author: str, reviewers: object) -> bool:
     if not isinstance(reviewers, list):
         return False
     approved = False
     for reviewer in reviewers:
-        if not isinstance(reviewer, dict) or reviewer.get("vote") not in (0, 5, 10):
+        if not isinstance(reviewer, dict):
             return False
-        if (
-            reviewer["vote"] > 0
-            and reviewer.get("isContainer", False) is False
-            and validate_main_pr.identifier(reviewer["id"]) != author
-        ):
+        vote = reviewer.get("vote")
+        if type(vote) is not int or vote not in (0, 5, 10):
+            return False
+        if not vote or reviewer.get("isContainer", False) is not False:
+            continue
+        voter = validate_main_pr.identifier(reviewer["id"])
+        # Branch policies still require a group vote and any sensitive-path review.
+        if voter != author or credited_to_contributors(reviewer.get("votedFor")):
             approved = True
     return approved
 
@@ -126,7 +142,7 @@ def authorize(commit: str) -> None:
         and isinstance(pr["completionOptions"], dict)
         and pr["completionOptions"].get("bypassPolicy", False) is False
         and not pr["completionOptions"].get("bypassReason")
-        and independent_approval(
+        and pr_approved(
             validate_main_pr.identifier(pr["createdBy"]["id"]), pr["reviewers"]
         )
     ):

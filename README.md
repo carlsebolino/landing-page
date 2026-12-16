@@ -87,10 +87,13 @@ and [Flask tests explained](https://chatgpt.com/space/page_aff4ad7d9480819196d36
 
 ## Release path
 
-Open a feature PR into `dev`. Build once after merge. Reserve the slot pair
-and test the ZIP in staging. Promote the recorded `dev` source through a
-two-parent PR merge to `main`. Recheck that same ZIP before independent
-approval, swap and health verification. Keep the reservation through recovery.
+Open a feature PR into `dev`. [ttk_contributor](docs/features/pipeline-access.md)
+members can approve their own PRs, staging builds and production swaps.
+Build once after merge. Queue the pinned ZIP for staging and explicitly approve
+the run. Reserve the slot pair and test the ZIP. Promote the recorded `dev`
+source through a two-parent PR merge to `main`. Recheck the same ZIP before
+approving the swap on both production resources. Verify health and keep the
+reservation through recovery. Pipeline edits still require maintainer review.
 
 **Azure rollout remains unverified.** Administrators own the
 [branch policies](docs/operations/branch-governance.md), [slot setup](docs/operations/slot-preparation.md)

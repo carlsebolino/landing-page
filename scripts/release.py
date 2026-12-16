@@ -71,7 +71,7 @@ def completed_pr(pin: Pin, merge: str, target: str) -> int:
         and pr["completionOptions"]["mergeStrategy"] == "noFastForward"
         and pr["completionOptions"].get("bypassPolicy", False) is False
         and not pr["completionOptions"].get("bypassReason")
-        and dev_build.independent_approval(
+        and dev_build.pr_approved(
             validate_main_pr.identifier(pr["createdBy"]["id"]), pr["reviewers"]
         )
     ):

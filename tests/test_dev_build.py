@@ -21,7 +21,9 @@ REPO = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
 AUTHOR = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
 REVIEWER = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
 SHA = "a" * 40
+GROUP = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
 ENV = {
+    "TTK_CONTRIBUTOR_ID": GROUP,
     "VALIDATOR_PROJECT_ID": PROJECT,
     "SYSTEM_TEAMPROJECTID": PROJECT,
     "VALIDATOR_REPOSITORY_ID": REPO,
@@ -149,6 +151,31 @@ def staging(monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     with tempfile.TemporaryDirectory() as folder, patch.object(ci, "check_checkout"):
         monkeypatch.setenv("BUILD_ARTIFACTSTAGINGDIRECTORY", folder)
         yield Path(folder)
+
+
+def test_member_can_approve_own_dev_pr(staging: Path) -> None:
+    vote = {"id": AUTHOR, "vote": 10, "votedFor": [{"id": GROUP}]}
+    authorize(PR | {"reviewers": [vote]})
+    assert (staging / "approved-dev").is_file()
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"votedFor": [{"id": REVIEWER}]},
+        {"votedFor": {"id": GROUP}},
+        {"votedFor": []},
+        {"vote": 0},
+        {"isContainer": True},
+    ],
+)
+def test_self_vote_requires_group_credit(
+    staging: Path, change: dict[str, object]
+) -> None:
+    vote = {"id": AUTHOR, "vote": 10, "votedFor": [{"id": GROUP}]}
+    with pytest.raises(SystemExit):
+        authorize(PR | {"reviewers": [vote | change]})
+    assert not (staging / "approved-dev").exists()
 
 
 def authorize(pr: dict[str, object], matches: int = 1, status: int = 200) -> None:

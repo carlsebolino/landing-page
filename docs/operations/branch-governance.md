@@ -97,88 +97,65 @@ alone do not prove effective group access.
 
 ## Reviewer decisions
 
-Set **Require a minimum number of reviewers** to **1** on each branch during
-its separately authorized rollout. One eligible person's vote must satisfy
-both the minimum and the required reviewer rule.
+Use one project security group, `ttk_contributor`. An authorized administrator
+checks **Project settings → Permissions** and creates the group only if absent.
+Under **Members**, include only people trusted to approve their own releases.
+Record the group GUID, membership, owner and review date. If replacing groups,
+review each member, migrate rules and verify effective rights before retiring
+obsolete assignments. Keep existing administrators and service identities separate.
 
-| Target | Minimum | Who can satisfy the rule | Merge strategy |
-| --- | --- | --- | --- |
-| `dev` | 1 independent approval | Designated repository reviewer | Prefer squash |
-| `main` | 1 independent approval | Designated release reviewer | Basic merge only, two parents, no fast-forward |
+Apply these [reviewer policies](https://learn.microsoft.com/en-us/azure/devops/repos/git/branch-policies?view=azure-devops#automatically-include-reviewers)
+on both `dev` and `main`.
 
-Exclude the author and most recent pusher. Reset approval votes on source updates,
-retain objections, block wait or reject votes and require resolved comments.
-PR approval grants no production deployment authority.
-
-### Choose a named user or a group
-
-Under **Branch policies → Automatically included reviewers**, add one **Required**
-rule per branch. Leave its path filter blank and disable requester self-approval.
-Choose one of the following [reviewer options](https://learn.microsoft.com/en-us/azure/devops/repos/git/branch-policies?view=azure-devops#automatically-include-reviewers).
-
-- **Named user.** Select one authorized person. If that person authored the PR,
-  pushed last or is unavailable, the PR stays blocked. Use a group for backup
-  coverage.
-- **Project group (recommended).** An administrator can create a custom project
-  security group such as `Flask Landing Page Approvers` after authorization.
-  Check for an existing group first. For a new group, use
-  `az devops security group create --scope project --org $org --project $project --name "Flask Landing Page Approvers"`.
-  Add eligible reviewers under **Project settings → Permissions → group → Members**.
-  In the branch policy, select the group
-  alone in the rule and require one member. Include a backup. Use this group on
-  `main` only if all members may review releases. Otherwise use a release-qualified
-  group or named release reviewer there.
-
-Selecting several required users or groups can require more votes. Record the
-chosen identity, membership, owner and approval date for each branch. See
-[project security groups](https://learn.microsoft.com/en-us/azure/devops/organizations/security/add-manage-security-groups?view=azure-devops)
-and [membership management](https://learn.microsoft.com/en-us/azure/devops/organizations/security/change-project-level-permissions?view=azure-devops).
+1. Under **Require a minimum number of reviewers**, set the minimum to one.
+   Enable **Allow requestors to approve their own changes**. Clear
+   **Prohibit the most recent pusher from approving their own changes**.
+   Reset approval votes on source updates, retain objections and require
+   resolved comments.
+2. Under **Automatically included reviewers**, require one vote from
+   `ttk_contributor` with a blank path filter. Enable requestor approval
+   on this rule too. A member who authored the PR or pushed last can
+   explicitly approve it. That vote satisfies both rules. A nonmember's
+   vote alone cannot satisfy the group rule.
+3. Keep the [named maintainer rule](#sensitive-file-ownership) separate.
+   PR approval grants no pipeline editing rights. The same member may
+   separately approve staging and the production swap.
 
 ### Limit access to this repository and its pipelines
 
-Apply the same scope to a named user or group. First record existing memberships,
-permissions and the exact repository and pipeline IDs. Use a private project with
-[Basic access or higher](https://learn.microsoft.com/en-us/azure/devops/repos/git/view-pull-requests?view=azure-devops)
-for code review. Avoid project-wide Readers, Contributors and team memberships
-that grant broader access.
+Use a private project with [Basic access or higher](https://learn.microsoft.com/en-us/azure/devops/repos/git/view-pull-requests?view=azure-devops).
+Keep access specific to this repository and its approved definitions. Check
+logs and artifacts for sensitive data before granting access. Verify that
+unrelated private resources remain inaccessible by name and direct URL.
 
-1. Under **Project settings → Repositories → target repository → Security**,
-   allow **Read** and **Contribute to pull requests**. The latter also permits
-   opening and commenting on PRs. Leave code writes, branch creation, bypass,
-   policy edits and permission management ungranted. Check the repository's
-   [Strict Vote Mode](https://learn.microsoft.com/en-us/azure/devops/repos/git/repository-settings?view=azure-devops#strict-vote-mode-setting).
-   If enabled, voting requires Contribute. Stop for a maintainer decision before
-   granting write access or changing that setting.
-2. In **Pipelines → Pipelines**, open each approved definition for this repository,
-   then **… → Manage security**. Allow only **View build pipeline** and **View
-   builds** there. Check logs and artifacts for unrelated or sensitive data before
-   granting access. Exclude shared definitions that expose other repositories.
-   Leave queue, edit, delete, administration, service connections and deployment
-   access ungranted. New definitions need a separate check.
-3. Inspect each member's effective access, including nested groups and inherited
-   permissions. A narrower assignment cannot cancel broader grants. Project
-   metadata remains visible through **View project-level information**. If strict
-   isolation is essential and existing grants prevent it, stop and review a
-   dedicated private project with the administrator.
+1. In **Project settings → Repositories → target repository → Security**,
+   allow Read, Create branch, Contribute and Contribute to pull requests for
+   feature work and compliant PRs. Enforce policies and deny bypass on both
+   protected branches. Keep policy and permission management separate.
+2. On each approved definition, open **Pipelines → Pipelines → … → Manage
+   security**. Allow **View build pipeline** and **View builds**. Grant
+   **Queue builds** only on **TTK Staging** after the
+   [staging safeguards](release-runbook.md#deploy-and-probe-staging-8c-and-8d)
+   pass. Prevent definition creation, edits, deletion, variable overrides,
+   check management, bypass and direct Azure deployment.
+3. Review each member's inherited and nested permissions, especially built-in
+   Contributors and team memberships. A narrow grant cannot cancel broader
+   access. Test with an ordinary member in a disposable project. Verify an
+   eligible vote counts, unrelated users cannot satisfy the rule and only the
+   pinned staging run can deploy after explicit approval by the requester or another member. Try changing
+   the definition, overriding the pin and queuing main. All must fail.
+   Record effective access in the [offline review](../features/pipeline-access.md).
 
-Check Microsoft's [repository permissions](https://learn.microsoft.com/en-us/azure/devops/repos/git/set-git-repository-permissions?view=azure-devops),
-[permission definitions](https://learn.microsoft.com/en-us/azure/devops/organizations/security/permissions?view=azure-devops)
+See Microsoft's [project security groups](https://learn.microsoft.com/en-us/azure/devops/organizations/security/add-manage-security-groups?view=azure-devops),
+[reviewer rules](https://learn.microsoft.com/en-us/azure/devops/repos/git/branch-policies?view=azure-devops#automatically-include-reviewers)
 and [pipeline security](https://learn.microsoft.com/en-us/azure/devops/pipelines/policies/permissions?view=azure-devops#set-object-level-pipeline-permissions).
-
-**Acceptance check for a disposable project.** As a representative reviewer,
-verify that one eligible vote satisfies both review policies on each branch
-and an unrelated user's vote alone does not. Check self-approval and a source
-update. Confirm access to the intended code, PRs and build results. Check that
-unrelated private repos and pipelines are inaccessible in lists and by direct URL,
-and that pushes, build queuing and edits are blocked. Record failures before rollout.
 
 ### Sensitive file ownership
 
-Proposed owners should advise the designated approver. Confirm with the maintainer
-and security owner that the selected approver can cover every applicable area.
-Use the same qualified user or group for required path rules. Invite specialists
-as optional reviewers. If a separate mandatory owner is needed, flag the conflict
-for review before rollout. Preserve existing required policies.
+Require a named maintainer on both branches for the paths below. Use a
+separate required rule with self-approval disabled. Include edits to existing
+files. The group alone cannot approve changes to the pipeline or its checks.
+Consult the relevant owners and preserve existing required policies.
 
 | Responsibility | Proposed owner | Paths on both branches |
 | --- | --- | --- |
@@ -189,10 +166,10 @@ for review before rollout. Preserve existing required policies.
 | Authentication | Security owners | No authentication feature yet. Review `/config.py` and `/app/__init__.py` now. Add actual authentication paths with the first feature. |
 | Infrastructure | Pipeline maintainers | No infrastructure files yet. Map the actual paths before introducing them. |
 
-Join paths with a semicolon in Azure's filter field. For a change to
-`/scripts/locks.py`, test that one qualified reviewer can cover both validation
-and security without a second required vote. Verify new paths,
-renames and deletions when the project layout changes. Keep the protected copies
+Join paths with a semicolon in Azure's filter field. Verify that changing
+`/scripts/locks.py` requires maintainer review alongside the group rule.
+Verify new paths, renames and deletions when the layout changes.
+Keep the protected copies
 of the validators and their definition settings under independent control.
 
 ## Check policy exports offline
@@ -218,17 +195,19 @@ the hook, source and tree checks. They cannot prove a server refused a push.
 Once connected, an authorized administrator can save each branch-specific
 `az repos policy list` result above as a UTF-8 JSON array outside the checkout.
 Use separate before and after files. Set the snapshot paths, repository GUID,
-reviewer identity GUIDs and distinct build definition IDs from the approved
-change record. Do not infer trusted IDs from the export under review.
+group GUID (`$contributors`), named maintainer GUID (`$maintainer`) and distinct
+build definition IDs from the approved change record. Do not infer trusted IDs from the export under review.
 
 ```powershell
-.\.venv\Scripts\python.exe -m scripts.branch_policies dev $devSnapshot --repository $repo --reviewer $devReviewer --shared $sharedId --guard $guardId
-.\.venv\Scripts\python.exe -m scripts.branch_policies main $mainSnapshot --repository $repo --reviewer $releaseReviewer --shared $sharedId --guard $guardId --source $sourceId
+.\.venv\Scripts\python.exe -m scripts.branch_policies dev $devSnapshot --repository $repo --reviewer $contributors --maintainer $maintainer --shared $sharedId --guard $guardId
+.\.venv\Scripts\python.exe -m scripts.branch_policies main $mainSnapshot --repository $repo --reviewer $contributors --maintainer $maintainer --shared $sharedId --guard $guardId --source $sourceId
 ```
 
 The [checker](../../scripts/branch_policies.py) reads files only. Exit 0 means
 the checked fields match, 1 reports policy differences and 2 indicates an input
-or scope problem. It expects one exact scope per required rule. Reconcile shared
+or scope problem. It expects one exact scope per required rule, the same group on
+both branches and a named maintainer with explicit positive filters covering
+`/pipelines/*` and `/scripts/*`. Check other sensitive paths manually. Reconcile shared
 or inherited scopes manually. Never remove them to satisfy the checker. Confirm
 the export is complete, current and matches the portal. Check membership,
 group vote thresholds, path ownership, trusted build contents, additional
@@ -252,15 +231,17 @@ only on disposable refs with test identities. Stop on a missing prerequisite.
 ### 6B · Protect dev first
 
 1. In **Branch policies** for the exact `dev` ref, set the [review rules](#reviewer-decisions)
-   above. Require comment resolution. Add the same qualified reviewer for
-   sensitive paths and test a change spanning two ownership areas. Prefer squash.
+   above. Require comment resolution. Require the named maintainer for
+   sensitive paths and test a change spanning two ownership areas. Use squash only.
 2. Under **Build validation**, add separate required automatic policies for the
    shared checks and the guard. Leave path filters empty. Set expiration to
    **Immediately when dev is updated**. Check the new export against 6B.
 3. Open an active feature PR. Both builds must queue on creation. An unresolved
-   thread, failed build or author-only approval must block completion. Resolve
-   the thread and obtain one independent approval. Push a source update and
-   verify approval clears and both builds rerun.
+   thread, failed build or missing group vote must block completion. Test an
+   ordinary PR as a group member who authored and pushed the change. Approve
+   it yourself. Push a source update, verify the vote clears and both builds
+   rerun, then approve again. Confirm a nonmember's vote alone fails and a
+   pipeline change still needs the named maintainer.
 4. Advance the target through a second compliant PR. Record that the previous
    builds expire and fresh ones run against the new merge. Confirm the original
    PR completes after all checks. In the sandbox, record a direct push rejected
@@ -269,7 +250,7 @@ only on disposable refs with test identities. Stop on a missing prerequisite.
 
 ### 6C · Protect main separately
 
-Repeat 6B on `main` with the designated release reviewer, expiration on updates
+Repeat 6B on `main` with the same group and maintainer rules, expiration on updates
 to `main` and a third required automatic build for 5A. Select **Basic merge
 (no fast-forward)** alone under **Limit merge types**. Check the main export.
 Neither the merge option nor a reviewer proves the PR source. Require the
@@ -279,7 +260,7 @@ independent source and guard results.
 | --- | --- |
 | Feature, hotfix, foreign fork named `dev` or missing trusted metadata | Source check blocks completion |
 | Same repository's `dev` with a proposed merge tree different from the source | Guard blocks completion. Reconcile on `dev` and repeat validation. |
-| Same repository's `dev`, identical tree, all builds green and one eligible release vote | Compliant sandbox promotion completes with exactly two parents |
+| Same repository's `dev`, identical tree, all builds green and all required votes | Compliant sandbox promotion completes with exactly two parents |
 
 Record the pre-merge target, PR source and completed merge SHAs. In a full
 checkout, `git show -s --format=%P $merge` must list the prior target and recorded
@@ -299,8 +280,7 @@ where available. Record both the configured and [effective permissions](https://
 
 | Identity | Expected capability | Must be blocked in the sandbox |
 | --- | --- | --- |
-| Contributor or designated PR completer | Push a feature branch and complete a compliant PR with applicable Contribute rights | Direct protected push, both bypass rights, force push, branch deletion, policy or permission edits |
-| Named reviewer or group member | Read this repository, vote and see approved pipeline results | Code writes, unrelated private resources, build edits or queuing, elevated rights |
+| `ttk_contributor` | Push feature branches, complete compliant PRs, view runs, queue staging and explicitly approve own PRs, builds and swaps | Direct protected push, bypass, force push, protected branch deletion, policy or pipeline edits, other queues and direct swaps |
 | PR build identities | Read the approved inputs and publish permitted results | Repository writes, bypass, production resources and release publication |
 | Policy and security administrators | Only the approved administration duties for each role | Unreviewed exceptions or standing bypass for routine work |
 

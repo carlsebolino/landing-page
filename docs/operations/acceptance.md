@@ -6,6 +6,42 @@ Of the [25 acceptance criteria](#acceptance-criteria-in-original-order),
 The outstanding scenarios are 1, 3, 8–15 and 17–23. An expected rejection
 counts as a passing test only when the unsafe action was actually blocked.
 
+## Member self-approval on 16 December 2026
+
+Windows x64, CPython 3.12.10, `dev-frontend` at
+`daa76b6e6480670fbecfe1a456ca52125fad6a80` with uncommitted PR validation,
+policy checks, tests, a main pipeline display label and documentation.
+This supersedes the earlier restriction on members approving their own PRs,
+staging builds and swaps. Approval remains explicit at each step.
+
+| Command | Result |
+| --- | --- |
+| `.\.venv\Scripts\python.exe -m pytest -q tests/test_dev_build.py::test_member_can_approve_own_dev_pr --tb=short` | Exit 1 before the fix. The dev guard rejected an author vote credited to the group. |
+| `.\.venv\Scripts\python.exe -m pytest -q tests/test_branch_policies.py tests/test_production_checks.py tests/test_release.py tests/test_slot_preparation.py tests/test_dev_build.py --tb=short` | Exit 0, 306 passed using offline fixtures. |
+| `.\.venv\Scripts\python.exe scripts/check.py all` | Exit 0, 472 tests passed, 98.26% application coverage. Both audits and isolated startup passed. One pytest cache write warning (WinError 5). |
+
+The maintainer must review the protected changes and refresh the approved
+fingerprint and coordinator copy. The Azure administrator must pin
+`TTK_CONTRIBUTOR_ID` on dev and main, apply the [review rules](branch-governance.md#reviewer-decisions)
+and run the [sandbox rehearsal](#before-activation). No live settings changed.
+
+## Pipeline access review on 16 December 2026
+
+Windows x64, CPython 3.12.10, `dev-frontend` at
+`daa76b6e6480670fbecfe1a456ca52125fad6a80` plus uncommitted access checkers,
+tests and guides. Pipeline YAML was unchanged. Run from the project root.
+
+| Command | Result |
+| --- | --- |
+| `.\.venv\Scripts\python.exe -m pytest -q tests/test_branch_policies.py tests/test_production_checks.py -x --tb=short` | Exit 1 before implementation. The old CLI rejected `--maintainer`. |
+| `.\.venv\Scripts\python.exe -m pytest -q tests/test_branch_policies.py tests/test_production_checks.py tests/test_release.py tests/test_slot_preparation.py` | Exit 0, 264 passed. |
+| `.\.venv\Scripts\python.exe scripts/check.py all` | Exit 1 at the incomplete PyPI audits. With network access, exit 0, 466 tests passed, 98.26% application coverage and isolated runtime passed. Pytest reported one cache write warning (WinError 5). |
+
+A maintainer must review the protected script changes and update the approved
+[fingerprint](release-runbook.md#configure-the-test-project) for the reviewed
+revision. The [sandbox access rehearsal](#before-activation) remains open.
+No live permission or deployment evidence was collected.
+
 ## Phase 11J handoff
 
 **16 December 2026 · Local rehearsal passed. Staging and production remain
@@ -109,7 +145,7 @@ See `zip.log`, `windows-{focused,all}.log` and `linux-{focused,all}.log`.
 | Application owner and operator | No remaining root JSON consumer was found in the application, scripts or tests. External clients, previous build ID, response and retained package are unknown. Resolve the [previous build check](release-runbook.md#check-the-previous-build), including a separate bootstrap decision for empty slots. |
 | Maintainer and independent developer | Review the exact MP4 exception and complete revision. Repeat the [clean checkout](../development/setup.md#independent-checkout-walkthrough) and ZIP rehearsal independently. |
 | Validation owner and pipeline administrator | Review protected scripts and rotate trusted fingerprints together. Prove target image, branch policies, access and slot controls in an authorized sandbox. |
-| Release operator and independent approver | Use the [protected dev build](release-runbook.md#build-once-on-protected-dev-7b), validate it in staging and recheck the same pinned artifact after the approved main merge. Require external approval, verify both slots and preserve the reservation through verification or recovery. |
+| Release operator and swap approver | Use the [protected dev build](release-runbook.md#build-once-on-protected-dev-7b), validate it in staging and recheck the same pinned artifact after the approved main merge. Require external approval, verify both slots and preserve the reservation through verification or recovery. |
 
 No Azure connection, deployment or release approval occurred. Never promote
 the local ZIP. The [earlier open decisions](#azure-decisions-still-open) still apply.
@@ -217,14 +253,14 @@ These local files will be absent from a fresh clone.
 ### Azure decisions still open
 
 1. Confirm repository and project IDs, branch tips, effective permissions,
-   independent reviewers and required builds using the [administrator guide](branch-governance.md).
+   group and sensitive-path reviewer rules and required builds using the [administrator guide](branch-governance.md).
    Record actual denials, successful PRs and expired validation results.
 2. Approve the [protected definitions and pin](release-runbook.md#pin-the-candidate-7c),
    retention, agent isolation and [slot settings](slot-preparation.md). Prove the
    extracted ZIP works on the target image. Agree on the initial healthy build,
    coordinator host, journal backups and evidence and reservation deadlines.
 3. Prove one reservation survives staging, PR review, main revalidation,
-   [independent approval](release-runbook.md#configure-independent-approval-9c),
+   [swap approval](release-runbook.md#configure-swap-approval-9c),
    swap and [recovery](release-runbook.md#rehearse-recovery-9a). Collect both
    slot histories, the review digest and the decision for each drill. Freeze
    dispatch on unknown state. Never replay a swap or clear ownership on timeout.
@@ -387,7 +423,7 @@ The same eight local criteria remain verified. All 17 external criteria remain o
 | Step | Evidence and remaining work |
 | --- | --- |
 | 9B | The Flask factory, routes, configuration, requirements, locks and release definitions have no application database, migrations or seeds. Reassess at the first storage change. |
-| 9C | [Configuration tests](../../tests/test_production_checks.py) checked the example and rejected unsafe settings. [Release tests](../../tests/test_release.py) rejected failing or inconsistent evidence, simulated rejection and expiry, and blocked wrong job identities. Production stayed on fixture build 700. An administrator must still demonstrate independent approval, timeout, access restrictions and locking in Azure. |
+| 9C | [Configuration tests](../../tests/test_production_checks.py) checked the example and rejected unsafe settings. [Release tests](../../tests/test_release.py) rejected failing or inconsistent evidence, simulated rejection and expiry, and blocked wrong job identities. Production stayed on fixture build 700. An administrator must still demonstrate explicit approval, timeout, access restrictions and locking in Azure. |
 | 9D | A temporary two-parent merge, staging run 801 and promotion run 901 used one reservation. The simulated swap put 701 in production and 700 in staging. No rebuild, installation or second deployment occurred. Changed reports, ineligible runs and mismatched ZIPs blocked the swap. Lost responses and unhealthy slots exercised the [9A procedure](release-runbook.md#rehearse-recovery-9a). |
 
 The integration test simulated Azure, the nested checks, package startup and
@@ -450,7 +486,7 @@ row as evidence arrives.
 | 16 | A successful release generates exactly one deployable application build. | Verified | Ubuntu 801 and 803 | [801 and 803](#earlier-linux-and-windows-evidence-from-15-december) | One Linux ZIP with nine locked distributions. Main retested the same bytes. Recheck publication count in Azure. | CI owner |
 | 17 | Staging receives the artifact generated by that release. | Unverified | Windows → App Service | [ed70da1 + edits](#windows-verification) | [Staging rehearsal](../../tests/test_release.py) supplied pinned bytes to a simulated writer. Match the real download digest, deployment ID and staging marker. | Slot operator |
 | 18 | Failed staging validation prevents production deployment. | Unverified | Windows → App Service | [ed70da1 + edits](#windows-verification) | [Unhealthy slot](../../tests/test_release.py) blocked promotion locally. Save failed smoke evidence, unchanged production ID and zero swaps. | Slot operator |
-| 19 | Production deployment cannot proceed without approval. | Unverified | Windows → Azure Pipelines | [ed70da1 + edits](#windows-verification) | [Approval profile](../../tests/test_production_checks.py) rejected self-approval and open access. Prove missing approval and unauthorized runs cannot dispatch a swap. | Release approver |
+| 19 | Production deployment cannot proceed without approval. | Unverified | Windows → Azure Pipelines | [ed70da1 + edits](#windows-verification) | The earlier profile rejected self-approval. The [current profile](../../tests/test_production_checks.py) allows member self-approval and rejects open access. Prove missing approval and unauthorized runs cannot dispatch a swap. | Release approver |
 | 20 | Rejected or expired approvals leave production unchanged. | Unverified | Windows → Azure Pipelines | [ed70da1 + edits](#windows-verification) | [Rejection and expiry](../../tests/test_release.py) kept fixture 700 active. Retain both external decisions, no swap and unchanged health and ID. | Release approver |
 | 21 | Concurrent releases cannot promote the wrong artifact. | Unverified | Windows → Azure Pipelines | [ed70da1 + edits](#windows-verification) | [Competing writers](../../tests/test_release.py) stayed blocked. Overlap two runs through review and approval. Match journal, lock history and final digest. | Release owner |
 | 22 | Production receives the exact application version validated in staging. | Unverified | Windows → App Service | [ed70da1 + edits](#windows-verification) | [Swap simulation](../../tests/test_release.py) matched the reserved ZIP and review. Compare the approved digest, staging ID and resulting production ID on sandbox slots. | Slot operator |
@@ -459,6 +495,13 @@ row as evidence arrives.
 | 25 | No secrets are committed to version control or included in artifacts. | Verified | Windows and Ubuntu | [ed70da1 + edits, local-7a](#linux-verification) | Gitleaks passed available history, source and a separate scan of the local-7a ZIP. Repeat on full Azure history and each candidate. | Security owner |
 
 ## Before activation
+
+In the [pipeline access rehearsal](../features/pipeline-access.md), record
+the verified `ttk_contributor` GUID, effective permissions and denied edit and
+override attempts. Capture one member approving their own PRs on both branches,
+queuing and approving staging, and approving both production checks after
+revalidation. Verify the author's `votedFor` group GUID. Prove that missing
+approval, nonmember votes alone, rejection and expiry cannot release the build. The administrator owns live verification.
 
 Follow [administrator setup](release-runbook.md#administrator-setup-and-verification)
 and [branch governance](branch-governance.md) in a disposable project. Obtain

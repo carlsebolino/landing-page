@@ -7,8 +7,19 @@ covers administrator setup, sandbox rehearsals and recovery.
 
 The key identifier is the successful **dev build run ID**. The protected
 `dev` build creates one Linux ZIP. Staging deploys it and the `main` pipeline
-retests it before an independent production decision. Keep the run ID,
+retests it before a separate production decision. Keep the run ID,
 source commit, tree and manifest digest together throughout the review.
+
+## Who can run and approve
+
+Use the project security group `ttk_contributor`. Members can view approved
+pipelines and runs. Only **TTK Staging** allows a manual queue. Administrators
+control definitions, settings and checks. See the [access review](../features/pipeline-access.md)
+and [branch permissions](branch-governance.md#limit-access-to-this-repository-and-its-pipelines).
+Members may approve their own PRs, staging builds and production swaps.
+Each decision requires an explicit action. Group membership grants no direct
+slot access. An administrator pins the group GUID as `TTK_CONTRIBUTOR_ID`
+on dev and main so both can verify the author's vote.
 
 ## Find the right run
 
@@ -38,7 +49,9 @@ definition and `DEV_RUN`. It rejects failed and partially successful builds.
    `runtime.cdx.json`, `tests.xml`, `summary.md` and `manifest.json`.
    The release manager checks the unsigned manifest against the
    [independent record](release-runbook.md#pin-the-candidate-7c).
-3. **Reserve and stage.** The protected coordinator reserves the slot pair
+3. **Approve and stage.** A member queues **TTK Staging** on `dev` with the
+   pinned inputs. The requester or another member checks the build ID, commit
+   and digest before approving on the `staging` environment. The coordinator reserves the slot pair
    before deployment. Check that staging serves Home and the candidate
    build ID, while production still serves the recorded previous build.
    Keep the reservation through review, approval, verification and recovery.
@@ -49,7 +62,9 @@ definition and `DEV_RUN`. It rejects failed and partially successful builds.
    adds `merge.json` alongside `tests.xml` and `summary.md`. The coordinator
    then ties this evidence to the completed PR and staged release.
 5. **Review the swap.** Resource owners configure [approvals and checks](https://learn.microsoft.com/en-us/azure/devops/pipelines/process/approvals?view=azure-devops)
-   outside YAML. The independent approver reviews the exact candidate and
+   outside YAML. After main validation, require a separate `ttk_contributor`
+   decision on both `production` and `thread-production`. Allow members to approve
+   their own runs on both checks. The approver reviews the exact candidate and
    retained previous build. After the swap, production should report the
    candidate ID and staging the previous ID. See the
    [operator checklist](release-runbook.md#swap-and-verify-9d).
