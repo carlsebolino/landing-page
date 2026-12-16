@@ -10,6 +10,11 @@ Open the automatic **TTK Dev build** for the completed squash PR. In
 Read the diagnostic above the shell exit code. On success the log shows
 `Confirmed completed dev PR for` followed by the build commit.
 
+The merge query accepts HTTP 200 and 201. Both responses must identify
+exactly one PR for the build commit. If you see `Merge query failed (HTTP 201).`,
+check whether the run used an older revision of `scripts/dev_build.py`.
+The separate PR details and policy requests still require HTTP 200.
+
 ## What can go wrong
 
 | Example message | What to check |

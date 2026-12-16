@@ -6,6 +6,24 @@ Of the [25 acceptance criteria](#acceptance-criteria-in-original-order),
 The outstanding scenarios are 1, 3, 8–15 and 17–23. An expected rejection
 counts as a passing test only when the unsafe action was actually blocked.
 
+## Merge query HTTP 201 on 16 December 2026
+
+The reported hosted error was `Merge query failed (HTTP 201).` The POST
+handler rejected the status before parsing the response. It now checks
+for a unique PR on both HTTP 200 and 201. GET requests still require 200.
+
+Windows, CPython 3.12.10, `dev-frontend` at
+`db23f31b98dda548db6c3723c329374ffcc2c555` with local script, test and guide
+changes. Use `.\.venv\Scripts\python.exe` for `python` at the repository root.
+
+| Command | Local result |
+| --- | --- |
+| `python -m pytest -q tests/test_dev_build.py -k "member_can_approve_own_dev_pr or no_unique_completed_pr" --tb=short` | Before the fix, exit 1 with three HTTP 201 failures and five passes. After the fix, exit 0 with all eight passing. |
+| `python scripts/check.py all` | Exit 0, eight checks passed, 499 tests passed and 98.26% application coverage. Pytest reported a cache write warning (WinError 5). |
+
+The tests use simulated responses. The operator still needs to confirm the
+actual response body passes validation in a fresh automatic dev build.
+
 ## Dev Build diagnostics on 16 December 2026
 
 Windows, CPython 3.12.10, `dev-frontend` at

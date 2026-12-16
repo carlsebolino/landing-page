@@ -154,9 +154,10 @@ def staging(monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
         yield Path(folder)
 
 
-def test_member_can_approve_own_dev_pr(staging: Path) -> None:
+@pytest.mark.parametrize("status", [200, 201])
+def test_member_can_approve_own_dev_pr(staging: Path, status: int) -> None:
     vote = {"id": AUTHOR, "vote": 10, "votedFor": [{"id": GROUP}]}
-    authorize(PR | {"reviewers": [vote]})
+    authorize(PR | {"reviewers": [vote]}, status=status)
     assert (staging / "approved-dev").is_file()
 
 
@@ -306,6 +307,9 @@ def test_unapproved_commit_rejected(staging: Path, change: dict[str, object]) ->
     [
         (0, 200, "Merge query found no PR"),
         (2, 200, "Merge query found multiple PRs"),
+        (0, 201, "Merge query found no PR"),
+        (2, 201, "Merge query found multiple PRs"),
+        (1, 202, "Merge query failed \\(HTTP 202\\)"),
         (1, 403, "Merge query failed \\(HTTP 403\\)"),
     ],
 )
