@@ -68,7 +68,7 @@ role assignments including inherited groups, and data-plane permissions.
 
 | Principal | Allowed access |
 | --- | --- |
-| `thread-staging` | [Staging pipeline](../../pipelines/staging.yml) only. Deploy to the staging resource and read its deployment logs. No swap, production upload, secrets or role changes. |
+| `InsightsEngineAzureServiceConnection` | [Staging pipeline](../../pipelines/staging.yml) only. Deploy to the staging resource and read its deployment logs. No swap, production upload, secrets or role changes. |
 | `thread-production` | Approved production stage of [promotion](../../pipelines/main.yml) only. Swap this pair under external checks. No direct uploads or configuration changes. |
 | Staging runtime | Separate [slot managed identity](https://learn.microsoft.com/en-us/azure/app-service/overview-managed-identity). No production vault, data, messaging or job permissions. |
 | Production runtime | Its own managed identity. No deployment rights. No application data or job permissions needed today. |
@@ -116,7 +116,10 @@ grants. Empty lists mean confirmed absence. Use `null` for a confirmed absent
 setting. Omit unknown fields so the check fails. Only record `denied` for
 observed authorization denials backed by the corresponding audit events.
 
-This synthetic example is also the [test fixture](../../tests/test_slot_preparation.py).
+Use `thread-staging` as the normalized section key for
+`InsightsEngineAzureServiceConnection` in the offline record. This keeps
+existing review files compatible with the checker. The YAML uses the actual
+connection name. This synthetic example is also the [test fixture](../../tests/test_slot_preparation.py).
 
 ```json
 {
