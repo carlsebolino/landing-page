@@ -4,6 +4,17 @@ Use Git and CPython 3.12 x64. Run commands from the repository root. Keep Window
 and Linux checkouts separate, each with its own `.venv`. After setup,
 [enable the Git hooks](#enable-pre-commit-checks) once per clone.
 
+Before adding or moving files, follow the
+[required folder structure](../application/architecture.md#required-folder-structure).
+Keep the root free of loose feature files and duplicate folders. Run the
+[path checks](../application/architecture.md#check-paths-before-handoff)
+before opening a PR, including for new and renamed files.
+
+Include a guide for every new feature in the same PR. Use the
+[feature documentation template](../features/README.md#write-a-feature-guide)
+and link the guide in the feature index. On every change, check for
+[documentation that needs updating](../features/README.md#keep-documentation-current).
+
 ## Independent checkout walkthrough
 
 The second developer should use a fresh clone of the reviewed revision.

@@ -19,6 +19,61 @@ companion pages load the script once with `defer`. Story, Voices and Progress
 fetch the selected HTML and replace the changing panel. Contribute changes
 the active choice locally so the shared fields keep their values.
 
+## Required folder structure
+
+Developers and coding agents must follow these paths for every addition,
+move and rename. Use the exact spelling and case shown in the
+[project map](https://chatgpt.com/space/page_a1a48bd7682081918123c10e9c05b2f1).
+Keep one authoritative copy of each source file. Extend the existing
+feature or module when it already owns the behavior.
+
+| File or responsibility | Required location |
+| --- | --- |
+| Entry point, settings and application factory | Keep `main.py` and `config.py` at the root. Keep the single factory in `app/__init__.py`. |
+| Routes and shared content for the five screens | Use `app/main/routes.py` and `app/main/content.py`. A separate Blueprint belongs in a sibling Python package under `app/`. Register it in the factory. |
+| Jinja pages and partials | Use `app/templates/`. Prefix shared partials with `_`. |
+| Styles, scripts and media | Use `app/static/css/`, `app/static/js/` and the `fonts/`, `images/` or `video/` folders under `app/static/assets/`. |
+| Automated tests | Use `tests/test_<name>.py` at the repository root. Extend the relevant module when possible. |
+| Checks, packaging and release tools | Put Python tooling in `scripts/`, Git hook entry points in `.githooks/` and Azure YAML definitions and templates in `pipelines/`. |
+| Dependencies and tooling settings | Keep `requirements.txt`, `requirements-dev.txt`, `pyproject.toml` and `audit-exceptions.json` at the root. Use `locks/` for platform locks and `.vscode/` for shared editor settings. |
+| Feature guides | Use `docs/features/<feature-name>.md` and the [feature index](../features/README.md). |
+| Other documentation | Use `docs/application/`, `docs/development/`, `docs/operations/` or `docs/agents/` by audience. Keep `docs/maintainers.md` and the root `README.md` and `AGENTS.md` as entry points. |
+| Generated files | Use ignored `build/` for local reports and rehearsal artifacts. Leave tool-managed files such as `.coverage`, `coverage.xml`, caches and `.venv/` in their configured locations. Keep them out of Git. |
+
+Do not add loose source files at the root, duplicate the layout under a
+second tree, nest `tests/` inside `app/` or `scripts/`, or copy design exports
+into the application. For example, a new Story partial belongs at
+`app/templates/_story_card.html`, its tests in `tests/test_site.py` and
+its feature guide under `docs/features/`.
+
+### Check paths before handoff
+
+1. Compare proposed paths with the table and the current checkout. If a
+   file has no defined home, describe the proposed location and reason
+   for maintainer review before introducing a new convention. Only change
+   the layout when the task explicitly calls for it. Leave unrelated
+   misplaced files untouched and report them.
+2. From the repository root, inspect the working tree, index and any
+   untracked files. Review the PR's changed files too, since a clean
+   working tree can still contain a misplaced committed file.
+
+   ```text
+   git status --short --untracked-files=all
+   git diff --name-status
+   git diff --cached --name-status
+   ```
+
+3. Fix misplaced files introduced by your change before handoff. For
+   intentional moves, update imports, template references, asset URLs,
+   tests, automation and documentation in the same change. Update the
+   [project map](../../AGENTS.md#project-map) and this table when the layout changes.
+4. For added or renamed templates and static files, check `REQUIRED` in
+   [package.py](../../scripts/package.py) and run the
+   [package tests](../../tests/test_package.py). A file in the right folder
+   can still fail packaging if it is missing from the reviewed inputs.
+   Coordinate changes to protected scripts and paths with the
+   [validation owner](../operations/release-runbook.md#configure-the-test-project).
+
 ## Media and packaging
 
 [The video partial](../../app/templates/_vision_video.html) uses the same

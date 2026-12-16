@@ -1,7 +1,6 @@
 # Azure Repos administrator guide
 
-**Phase 6 · 15 December 2026 · Local preparation only.** GitHub holds a temporary
-copy. Azure DevOps is on the company network and no Azure test repository is
+**Phase 6 · 15 December 2026 · Local preparation only.** Azure DevOps is on the company network and no Azure test repository is
 available. No server policies or permissions have been inspected or changed.
 The checks below use synthetic data until the company environment is available.
 
@@ -249,7 +248,6 @@ reviewer assignments, independent definitions and maintainer approval. Retain
 passing and blocked Azure runs from the [5C rehearsal](release-runbook.md#rehearse-a-bypass-before-rollout)
 before changing active branches. Rehearse all destructive or bypass scenarios
 only on disposable refs with test identities. Stop on a missing prerequisite.
-Never target the temporary GitHub remote.
 
 ### 6B · Protect dev first
 

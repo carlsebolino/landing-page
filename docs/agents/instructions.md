@@ -1,6 +1,6 @@
 # The Thread to Knowledge
 
-Read the [application structure](../application/architecture.md) and
+Read and follow the [required folder structure](../application/architecture.md#required-folder-structure) and
 [development setup](../development/setup.md) before editing. Inspect `git status` and preserve user work.
 
 ## Project scope
@@ -18,6 +18,45 @@ Read the [application structure](../application/architecture.md) and
   what ran, what remains unverified and any manual follow-up.
 - Do not commit, push, merge, rewrite history, change protected settings or provision resources
   without explicit authorization.
+
+## Work on a change
+
+1. From the repository root, run `git rev-parse HEAD` and
+   `git status --short --untracked-files=all`. Check staged and unstaged
+   changes separately. Preserve unrelated edits and the user's staging choices.
+   Match each planned path to its documented location before writing.
+   If a path falls outside the layout, flag it for review and continue
+   work that fits the existing structure. Never create a parallel tree.
+2. Trace the behavior before editing. For a page, start with
+   [routes](../../app/main/routes.py), [content](../../app/main/content.py)
+   and the matching [template](../../app/templates/). Keep the server-rendered
+   links working. Check [site.js](../../app/static/js/site.js) for history,
+   panel replacement and local contribution type switching. Contribute is a
+   preview. It has no submission endpoint.
+3. For new templates or static assets, inspect `REQUIRED` in
+   [package.py](../../scripts/package.py) and the [package tests](../../tests/test_package.py).
+   Report untracked or unstaged inputs that prevent assembly. A successful
+   local render alone cannot establish what ships.
+4. Use the checkout's CPython 3.12 environment. Substitute
+   `.\.venv\Scripts\python.exe` on Windows or `.venv/bin/python` on Linux
+   for `python`. For page changes, start with
+   `python -m pytest -q tests/test_app.py tests/test_site.py`.
+   Choose other checks from the [test guide](../development/testing.md).
+   Use the [browser walkthrough](../development/setup.md#check-the-five-pages)
+   for interactions. Run `python scripts/check.py all` before review and
+   report any blocked step. The audit requires PyPI access.
+5. Document every new feature in `docs/features/<feature-name>.md` using
+   the [template and index](../features/README.md). Include the guide with
+   the implementation. For every change, search for references to affected
+   behavior, commands and paths. Update existing guides and team references
+   wherever they become inaccurate. Check examples against the code and tests.
+6. Review `git diff --check`, the final diff and untracked paths. Complete
+   the [path checks](../application/architecture.md#check-paths-before-handoff)
+   and correct any placement errors introduced by your work. Follow the
+   [project map instructions](../../AGENTS.md#project-map) and summarize
+   the [handoff evidence](../maintainers.md#hand-off-a-change). List the
+   documentation you changed or explain why it remains accurate. Distinguish
+   observed results from checks that still need an independent reviewer.
 
 ## Git and release safeguards
 

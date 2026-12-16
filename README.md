@@ -44,6 +44,32 @@ Use Flask for local viewing. No frontend build or export scripts are needed.
 
 ## Develop and review
 
+**Follow the [required folder structure](docs/application/architecture.md#required-folder-structure).**
+Check each destination before adding, moving or renaming a file. Keep
+application code, tests, tooling, pipelines and documentation in their
+designated folders. Fix misplaced files in your change before review.
+
+**Document every new feature in the same PR.** Create a guide in
+`docs/features/` using the [feature template and index](docs/features/README.md).
+Review documentation on every change and update affected guides, examples
+and links before requesting review.
+
+Start with the [test guide](docs/development/testing.md) to choose a focused
+command and see what each module verifies. Use the
+[maintainer guide](docs/maintainers.md) for review and handoff, or
+[AGENTS.md](AGENTS.md) for coding agents.
+
+In the team space, see [developer onboarding](https://chatgpt.com/space/page_ca04feff83a88191858c0eb59c94127f)
+and [Flask tests explained](https://chatgpt.com/space/page_aff4ad7d9480819196d360c907fb04fc).
+
+| Task | Repository guide |
+| --- | --- |
+| Reproduce a failed check or understand the eight checks run before review | [Quality checks](docs/development/quality-checks.md) |
+| Choose a PR target, check reviewer eligibility or diagnose a blocked merge | [Branch policies](docs/operations/branch-policies.md) |
+| Trace a build from PR validation through staging and production review | [Azure Pipelines](docs/operations/azure-pipelines.md) |
+
+### Setup and detailed procedures
+
 - [Windows setup](docs/development/setup.md) · [Linux setup](docs/development/setup.md#linux-setup)
 - [Enable and test Git hooks](docs/development/setup.md#enable-pre-commit-checks)
 - [Run all local quality checks](docs/development/setup.md#run-local-quality-checks)
