@@ -9,6 +9,7 @@ in place of `python` below. The Flask client runs without a server.
 | Change | First command |
 | --- | --- |
 | Routes, copy, templates or static files | `python -m pytest -q tests/test_app.py tests/test_site.py` |
+| Python or [Jinja formatting](../features/jinja-formatting.md) tools | `python -m pytest -q tests/test_formatting.py` |
 | Git hooks | `python -m pytest -q tests/test_pre_commit.py tests/test_pre_push.py` |
 | Locks, audits or inventories | `python -m pytest -q tests/test_dependencies.py tests/test_package.py` |
 | PR validation | `python -m pytest -q tests/test_pr_checks.py tests/test_pr_guard.py tests/test_validate_main_pr.py tests/test_branch_policies.py` |
@@ -63,7 +64,7 @@ for the order of checks and how to investigate each one.
 | Test module | What it checks |
 | --- | --- |
 | [test_checks.py](../../tests/test_checks.py) | A failing assertion reaches the caller. A formatting failure stops `all` before lint and leaves the sample untouched. |
-| [test_formatting.py](../../tests/test_formatting.py) | Ruff reports a formatting error without changing the sample. An explicit format fixes it. |
+| [test_formatting.py](../../tests/test_formatting.py) | Ruff and djLint checks preserve unformatted samples. Explicit formatting fixes them. The Jinja task skips ordinary HTML outside template folders. |
 | [test_linting.py](../../tests/test_linting.py) | Ruff flags a deliberately invalid Python sample and preserves its contents. |
 | [test_type_checking.py](../../tests/test_type_checking.py) | Strict mypy rejects a wrong return type and missing annotations. |
 | [test_dependencies.py](../../tests/test_dependencies.py) | Rejects stale locks, incompatible installs, incomplete scans and expired exceptions. Checks secret redaction and the packaged dependency inventory. |
