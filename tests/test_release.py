@@ -770,15 +770,13 @@ def test_pipelines_pin_download_and_protected_swap() -> None:
         deploy = steps[-2]
         assert deploy["task"] == "AzureCLI@2"
         assert deploy["inputs"]["azureSubscription"] == connection
-        assert deploy["target"] == {
-            "commands": "restricted",
-            "settableVariables": "none",
-        }
+        assert deploy["target"]["commands"] == "restricted"
         assert "target" not in deploy["inputs"] and "target" not in deploy.get(
             "env", {}
         )
         assert steps[-1]["condition"] == "succeededOrFailed()"
         if env == "production":
+            assert deploy["target"]["settableVariables"] == "none"
             assert "eq(dependencies.Validate.result, 'Succeeded')" in stage["condition"]
             assert stage["dependsOn"] == "Validate"
             assert "thread-production" not in str(stages[0])
@@ -792,7 +790,15 @@ def test_pipelines_pin_download_and_protected_swap() -> None:
                 and "refs/heads/dev" in stage["condition"]
             )
             assert {"template": "download.yml"} in steps
-            assert "scripts.release stage" in str(steps)
+            assert "settableVariables" not in str(staging)
+            assert deploy["inputs"]["visibleAzLogin"] is False
+            script = deploy["inputs"]["inlineScript"]
+            assert "set -euo pipefail" in script
+            assert "python -B -m scripts.release stage 2>&1 |" in script
+            assert (
+                "sed -nE '/^(staging|production) verified for build [0-9]+$/p'"
+                in script
+            )
 
 
 @pytest.mark.parametrize(

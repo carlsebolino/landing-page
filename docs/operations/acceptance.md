@@ -6,6 +6,25 @@ Of the [25 acceptance criteria](#acceptance-criteria-in-original-order),
 The outstanding scenarios are 1, 3, 8–15 and 17–23. An expected rejection
 counts as a passing test only when the unsafe action was actually blocked.
 
+## Staging form compatibility on 17 December 2026
+
+Windows, CPython 3.12.10, `dev-frontend` at
+`5d2846d8cfd9271d5bdfd3ff30b674bf6db193ea` with local changes to staging
+YAML, release tests and operations guides. Use `.\.venv\Scripts\python.exe`
+for `python` from the project root.
+
+| Command | Local result |
+| --- | --- |
+| `python -m pytest -q tests/test_release.py::test_pipelines_pin_download_and_protected_swap tests/test_slot_preparation.py::test_service_connections_match_the_reviewed_deployment_jobs --tb=short` | Exit 1 with one failure against the original task. Exit 0 with two passes after removing the Staging variable restriction and filtering output. |
+| `python scripts/check.py all` | Exit 0, all eight checks passed, 499 tests passed and 98.26% application coverage. Pytest reported a cache write warning (WinError 5). |
+
+The reported form error names `target.settableVariables`. A Git Bash simulation
+of the updated inline script kept numeric probe messages and discarded simulated
+agent commands on both streams. Exit codes 0 and 17 from the stub produced
+task exits 0 and 1 respectively. See the [restriction change](azure-pipelines.md).
+The Azure operator still needs to verify the manual form loads the reviewed
+dev revision. No Azure run or deployment was performed locally.
+
 ## Staging service connection on 17 December 2026
 
 Windows, CPython 3.12.10, `dev-frontend` at
