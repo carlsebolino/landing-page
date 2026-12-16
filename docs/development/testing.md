@@ -12,7 +12,7 @@ in place of `python` below. The Flask client runs without a server.
 | Python or [Jinja formatting](../features/jinja-formatting.md) tools | `python -m pytest -q tests/test_formatting.py` |
 | Git hooks | `python -m pytest -q tests/test_pre_commit.py tests/test_pre_push.py` |
 | Locks, audits or inventories | `python -m pytest -q tests/test_dependencies.py tests/test_package.py` |
-| PR validation | `python -m pytest -q tests/test_pr_checks.py tests/test_pr_guard.py tests/test_validate_main_pr.py tests/test_branch_policies.py` |
+| PR validation | `python -m pytest -q tests/test_pr_checks.py tests/test_git_checks.py tests/test_validate_main_pr.py tests/test_branch_policies.py` |
 | ZIP, build or promotion | `python -m pytest -q tests/test_package.py tests/test_dev_build.py tests/test_release.py` |
 | Slot configuration or approval examples | `python -m pytest -q tests/test_slot_preparation.py tests/test_production_checks.py` |
 
@@ -75,9 +75,9 @@ for the order of checks and how to investigate each one.
 
 | Test module | What it checks |
 | --- | --- |
-| [test_branch_policies.py](../../tests/test_branch_policies.py) | Flags policy records with the wrong scope, missing enforcement, incorrect author or last-pusher settings, missing group or named maintainer reviews, stale build validation or disallowed merge strategies. |
+| [test_branch_policies.py](../../tests/test_branch_policies.py) | Flags policy records with the wrong scope, missing enforcement, incorrect author or last-pusher settings, missing all-path maintainer reviews, stale build validation or disallowed merge strategies. |
 | [test_pr_checks.py](../../tests/test_pr_checks.py) | Checks pipeline step order, sanitized test reports and summaries after failures. Missing or unsafe reports fail validation. |
-| [test_pr_guard.py](../../tests/test_pr_guard.py) | Builds local Git merge objects and rejects altered validation controls, a mismatched checkout or a proposed `main` tree different from `dev`. |
+| [test_git_checks.py](../../tests/test_git_checks.py) | Builds local Git merge objects and rejects wrong repositories, a mismatched checkout or a proposed `main` tree different from `dev`. |
 | [test_validate_main_pr.py](../../tests/test_validate_main_pr.py) | Compares the same-repository `dev` to `main` promotion with simulated PR metadata. Rejects forks, conflicting revisions, missing fields and lookup failures. |
 
 ## Packaging and release
@@ -85,10 +85,10 @@ for the order of checks and how to investigate each one.
 | Test module | What it checks |
 | --- | --- |
 | [test_package.py](../../tests/test_package.py) | Uses a simulated install to inspect ZIP layout, asset hashes and build identity. Rejects unexpected inputs, modified files and invalid archive entries before extraction. |
-| [test_dev_build.py](../../tests/test_dev_build.py) | Checks the pinned checkout and completed PR evidence, including group credit for author votes. Stops publication after failed checks, a failed scan or startup, or a changed package. |
+| [test_dev_build.py](../../tests/test_dev_build.py) | Checks the pinned checkout and completed PR evidence, including the blocking policy and maintainer credit for all votes. Stops publication after failed checks, a failed scan or startup, or a changed package. |
 | [test_slot_preparation.py](../../tests/test_slot_preparation.py) | Reads the slot guide’s example and checks host names, runtime, traffic, job isolation, permissions, probes and pipeline connections. |
 | [test_production_checks.py](../../tests/test_production_checks.py) | Reads the runbook’s access review. Rejects excessive queue or edit rights, disabled member self-approval, mismatched groups across staging and production, missing locks and invalid time limits. |
-| [test_release.py](../../tests/test_release.py) | Exercises the reservation, staging probes, approval, promotion of the same ZIP, swap and recovery. Checks that uncertain results block further writes. |
+| [test_release.py](../../tests/test_release.py) | Checks hosted staging reports, exact producer IDs, promotion of the same ZIP, live slot replacement and swap outcomes. Separate journal fixtures cover the inactive coordinator. |
 
 ## What still needs a separate check
 

@@ -1,51 +1,76 @@
-# Queue through Azure Repos build validation. Require the independent guard too.
 trigger: none
 pr: none
+
+variables:
+  - group: TTK-Shared
 
 pool:
   vmImage: ubuntu-24.04
 
-steps:
-  - checkout: self
-    clean: true
-    fetchDepth: 0
-    persistCredentials: false
-    submodules: false
+jobs:
+  - job: Quality
+    steps:
+      - checkout: self
+        clean: true
+        fetchDepth: 0
+        persistCredentials: false
+        submodules: false
 
-  - task: UsePythonVersion@0
-    inputs:
-      versionSpec: '3.12'
-      architecture: x64
+      - task: UsePythonVersion@0
+        inputs:
+          versionSpec: '3.12'
+          architecture: x64
 
-  - bash: |
-      set -euo pipefail
-      python -I -S scripts/pr_guard.py
-      python -m venv "$AGENT_TEMPDIRECTORY/pr-venv"
-      py="$AGENT_TEMPDIRECTORY/pr-venv/bin/python"
-      "$py" -m scripts.locks install dev
-      "$py" -m scripts.secret_scan install
-      "$py" -m scripts.pr_checks "$AGENT_TEMPDIRECTORY/pr-results"
-    displayName: Verify proposed merge and run shared checks
-    target:
-      commands: restricted
-      settableVariables: none
+      - bash: |
+          set -euo pipefail
+          python -B -m scripts.git_checks
+          python -m venv "$AGENT_TEMPDIRECTORY/pr-venv"
+          py="$AGENT_TEMPDIRECTORY/pr-venv/bin/python"
+          "$py" -m scripts.locks install dev
+          "$py" -m scripts.secret_scan install
+          "$py" -m scripts.pr_checks "$AGENT_TEMPDIRECTORY/pr-results"
+        displayName: Verify proposed merge and run shared checks
+        target:
+          commands: restricted
+          settableVariables: none
 
-  - task: PublishTestResults@2
-    displayName: Publish sanitized pytest results
-    condition: succeededOrFailed()
-    inputs:
-      testResultsFormat: JUnit
-      searchFolder: '$(Agent.TempDirectory)/pr-results'
-      testResultsFiles: tests.xml
-      publishRunAttachments: false
-      failTaskOnFailedTests: true
-      failTaskOnFailureToPublishResults: true
-      failTaskOnMissingResultsFile: true
+      - task: PublishTestResults@2
+        displayName: Publish sanitized pytest results
+        condition: succeededOrFailed()
+        inputs:
+          testResultsFormat: JUnit
+          searchFolder: '$(Agent.TempDirectory)/pr-results'
+          testResultsFiles: tests.xml
+          publishRunAttachments: false
+          failTaskOnFailedTests: true
+          failTaskOnFailureToPublishResults: true
+          failTaskOnMissingResultsFile: true
 
-  - bash: |
-      set -euo pipefail
-      report="$AGENT_TEMPDIRECTORY/pr-results/summary.md"
-      test -s "$report"
-      echo "##vso[task.uploadsummary]$report"
-    displayName: Publish coverage and security scan summary
-    condition: succeededOrFailed()
+      - bash: |
+          set -euo pipefail
+          report="$AGENT_TEMPDIRECTORY/pr-results/summary.md"
+          test -s "$report"
+          echo "##vso[task.uploadsummary]$report"
+        displayName: Publish coverage and security scan summary
+        condition: succeededOrFailed()
+
+  - job: MainEvidence
+    condition: and(succeeded(), eq(variables['System.PullRequest.TargetBranch'], 'refs/heads/main'))
+    steps:
+      - checkout: self
+        clean: true
+        fetchDepth: 0
+        persistCredentials: false
+        submodules: false
+
+      - task: UsePythonVersion@0
+        inputs:
+          versionSpec: '3.12'
+          architecture: x64
+
+      - template: evidence.yml
+      - bash: python -B -m scripts.release verify
+        displayName: Match the staged digest to the exact dev ZIP
+        target:
+          commands: restricted
+          settableVariables: none

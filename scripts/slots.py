@@ -39,6 +39,18 @@ def hold(db: Path, pin: Pin, phase: str, *, recovery: bool = False) -> Iterator[
         yield state
 
 
+def production_build() -> str:
+    client = HTTPSConnection(hostname(os.environ["PRODUCTION_HOST"]), timeout=8)
+    data = json.loads(
+        package.read_response(client, "/healthz", "application/json", 4096)
+    )
+    if not isinstance(data, dict) or not re.fullmatch(
+        "[1-9][0-9]*", data.get("build", "")
+    ):
+        raise ValueError("Require a known production baseline")
+    return str(data["build"])
+
+
 def probe(slot: str, expected: str, *, marker_only: bool = False) -> None:
     host = hostname(os.environ[f"{slot.upper()}_HOST"])
     for attempt in range(3):

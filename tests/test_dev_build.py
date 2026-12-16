@@ -13,7 +13,14 @@ from unittest.mock import patch
 import pytest
 import yaml  # type: ignore[import-untyped]
 
-from scripts import artifact, locks, package, pr_guard, validate_main_pr
+from scripts import (
+    artifact,
+    branch_policies,
+    git_checks,
+    locks,
+    package,
+    validate_main_pr,
+)
 from scripts import dev_build as ci
 
 PROJECT = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
@@ -23,7 +30,7 @@ REVIEWER = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
 SHA = "a" * 40
 GROUP = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
 ENV = {
-    "TTK_CONTRIBUTOR_ID": GROUP,
+    "TTK_MAINTAINERS_ID": GROUP,
     "VALIDATOR_PROJECT_ID": PROJECT,
     "SYSTEM_TEAMPROJECTID": PROJECT,
     "VALIDATOR_REPOSITORY_ID": REPO,
@@ -48,7 +55,7 @@ PR: dict[str, object] = {
     "lastMergeCommit": {"commitId": SHA},
     "completionOptions": {"mergeStrategy": "squash", "bypassPolicy": False},
     "createdBy": {"id": AUTHOR},
-    "reviewers": [{"id": REVIEWER, "vote": 10}],
+    "reviewers": [{"id": REVIEWER, "vote": 10, "votedFor": [{"id": GROUP}]}],
 }
 
 
@@ -89,7 +96,7 @@ def test_pinned_checkout(monkeypatch: pytest.MonkeyPatch) -> None:
     for key in list(os.environ):
         if key.startswith("GIT_"):
             monkeypatch.delenv(key)
-    git = pr_guard.git
+    git = git_checks.git
     with tempfile.TemporaryDirectory() as directory, monkeypatch.context() as local:
         local.chdir(directory)
         git("init", "-q", "-b", "dev")
@@ -104,15 +111,9 @@ def test_pinned_checkout(monkeypatch: pytest.MonkeyPatch) -> None:
         tree = git("write-tree").decode().strip()
         sha = git("commit-tree", tree, "-m", "fixture").decode().strip()
         git("update-ref", "HEAD", sha)
-        local.setenv("VALIDATOR_CONTROLS_SHA256", pr_guard.fingerprint())
         ci.check_checkout(sha)
         with pytest.raises(SystemExit):
             ci.check_checkout(SHA)
-        with (
-            patch.dict(os.environ, {"VALIDATOR_CONTROLS_SHA256": "bad"}),
-            pytest.raises(SystemExit),
-        ):
-            ci.check_checkout(sha)
         Path("app/main/__pycache__").mkdir()
         Path("app/main/__pycache__/routes.pyc").touch()
         ci.check_checkout(sha)
@@ -132,7 +133,7 @@ def test_pinned_checkout(monkeypatch: pytest.MonkeyPatch) -> None:
         with pytest.raises(SystemExit):
             ci.check_checkout(sha)
         Path("main.py").write_bytes(b"fixture\n")
-        # A clean commit and matching fingerprint cannot excuse a missing asset.
+        # A clean commit cannot excuse a missing asset.
         git("rm", "-q", "app/static/css/site.css")
         tree = git("write-tree").decode().strip()
         missing = git("commit-tree", tree, "-m", "missing").decode().strip()
@@ -178,12 +179,57 @@ def test_self_vote_requires_group_credit(
     assert not (staging / "approved-dev").exists()
 
 
+def evaluation() -> dict[str, object]:
+    return {
+        "status": "approved",
+        "configuration": {
+            "isEnabled": True,
+            "isBlocking": True,
+            "type": {"id": branch_policies.REVIEWER},
+            "settings": {
+                "scope": [
+                    {"refName": ci.DEV, "matchKind": "Exact", "repositoryId": REPO}
+                ],
+                "requiredReviewerIds": [GROUP],
+                "creatorVoteCounts": True,
+            },
+        },
+    }
+
+
+@pytest.mark.parametrize("state", ["rejected", "queued", "broken", "notApplicable"])
+def test_required_policy_must_pass(staging: Path, state: str) -> None:
+    with (
+        patch.object(
+            validate_main_pr,
+            "lookup",
+            return_value={"value": [evaluation() | {"status": state}]},
+        ),
+        patch.dict(os.environ, {"SYSTEM_ACCESSTOKEN": "fixture"}),
+    ):
+        assert not ci.approved_policy(42, ci.DEV)
+
+
+def test_wrong_policy_scope_or_group(staging: Path) -> None:
+    with (
+        patch.object(
+            validate_main_pr, "lookup", return_value={"value": [evaluation()]}
+        ),
+        patch.dict(os.environ, {"SYSTEM_ACCESSTOKEN": "fixture"}),
+    ):
+        assert not ci.approved_policy(42, "refs/heads/main")
+        with patch.dict(os.environ, {"TTK_MAINTAINERS_ID": REVIEWER}):
+            assert not ci.approved_policy(42, ci.DEV)
+
+
 def authorize(pr: dict[str, object], matches: int = 1, status: int = 200) -> None:
     with (
         patch.dict(os.environ, {"SYSTEM_ACCESSTOKEN": "fixture"}),
         patch.object(sys, "argv", ["dev_build", "authorize"]),
         patch.object(ci, "HTTPSConnection") as connect,
-        patch.object(validate_main_pr, "lookup", return_value=pr) as lookup,
+        patch.object(
+            validate_main_pr, "lookup", side_effect=[pr, {"value": [evaluation()]}]
+        ) as lookup,
     ):
         response = connect.return_value.getresponse.return_value
         response.status = status
@@ -197,9 +243,11 @@ def authorize(pr: dict[str, object], matches: int = 1, status: int = 200) -> Non
         assert json.loads(request.kwargs["body"]) == {
             "queries": [{"type": "lastMergeCommit", "items": [SHA]}]
         }
-        lookup.assert_called_once_with(
-            f"{base}/pullrequests/42?api-version=7.1", "fixture"
+        assert lookup.call_args_list[0].args == (
+            f"{base}/pullrequests/42?api-version=7.1",
+            "fixture",
         )
+        assert f"CodeReviewId/{PROJECT}/42" in lookup.call_args_list[1].args[0]
 
 
 @pytest.mark.parametrize(
@@ -239,6 +287,9 @@ def test_untrusted_build_rejected(staging: Path, key: str, value: str) -> None:
         {"lastMergeCommit": {"commitId": "b" * 40}},
         {"completionOptions": {"bypassPolicy": True}},
         {"reviewers": []},
+        {"completionOptions": {"mergeStrategy": "noFastForward"}},
+        {"reviewers": [{"id": REVIEWER, "vote": 10}]},
+        {"reviewers": [{"id": REVIEWER, "vote": 0, "votedFor": [{"id": GROUP}]}]},
         {"reviewers": [{"id": AUTHOR, "vote": 10}]},
         {"reviewers": [{"id": REVIEWER, "vote": 10, "isContainer": True}]},
         {"reviewers": [{"id": REVIEWER, "vote": 10}, {"id": AUTHOR, "vote": -5}]},
@@ -320,7 +371,7 @@ def test_publish_only_verified_zip(staging: Path, failure: str) -> None:
     with (
         patch.object(sys, "argv", ["dev_build", "assemble"]),
         patch.object(subprocess, "run", side_effect=checks_run) as checks,
-        patch.object(pr_guard, "git", return_value=b"b" * 40),
+        patch.object(git_checks, "git", return_value=b"b" * 40),
         patch.object(package, "build", side_effect=build),
         patch.object(artifact, "inspect_zip", side_effect=scan),
         patch.object(package, "verify", side_effect=verify),

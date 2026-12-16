@@ -14,7 +14,7 @@ from scripts import branch_policies as policy
 REPO = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 OWNER = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
 MAINTAINER = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
-BUILDS = {"shared": 10, "guard": 20, "source": 30}
+BUILD = 10
 
 
 def snapshot(branch: str = "main") -> list[dict[str, Any]]:
@@ -45,30 +45,22 @@ def snapshot(branch: str = "main") -> list[dict[str, Any]]:
         allowDownvotes=False,
         resetRejectionsOnSourcePush=False,
     )
-    add(policy.REVIEWER, requiredReviewerIds=[OWNER], creatorVoteCounts=True)
+    add(policy.REVIEWER, requiredReviewerIds=[MAINTAINER], creatorVoteCounts=True)
     add(policy.COMMENTS)
-    for build in [10, 20, 30] if branch == "main" else [10, 20]:
-        add(
-            policy.BUILD,
-            buildDefinitionId=build,
-            manualQueueOnly=False,
-            queueOnSourceUpdateOnly=False,
-            validDuration=0,
-            filenamePatterns=[],
-        )
-    if branch == "main":
-        add(
-            policy.MERGE,
-            allowNoFastForward=True,
-            allowSquash=False,
-            allowRebase=False,
-            allowRebaseMerge=False,
-        )
     add(
-        policy.REVIEWER,
-        requiredReviewerIds=[MAINTAINER],
-        creatorVoteCounts=False,
-        filenamePatterns=["/pipelines/*", "/scripts/*"],
+        policy.BUILD,
+        buildDefinitionId=BUILD,
+        manualQueueOnly=False,
+        queueOnSourceUpdateOnly=False,
+        validDuration=0,
+        filenamePatterns=[],
+    )
+    add(
+        policy.MERGE,
+        allowNoFastForward=branch == "main",
+        allowSquash=branch == "dev",
+        allowRebase=False,
+        allowRebaseMerge=False,
     )
     return rows
 
@@ -88,38 +80,23 @@ def test_cli(export_file: Path, monkeypatch: pytest.MonkeyPatch, branch: str) ->
         str(path),
         "--repository",
         REPO,
-        "--reviewer",
-        OWNER,
         "--maintainer",
         MAINTAINER,
         "--shared",
         "10",
-        "--guard",
-        "20",
     ]
-    if branch == "main":
-        args.extend(["--source", "30"])
     monkeypatch.setattr(sys, "argv", args)
     rows = snapshot(branch)
     path.write_text(json.dumps(rows), encoding="utf-8-sig")
     policy.main()
-    if branch == "main":
-        with monkeypatch.context() as rollout:
-            rollout.setattr(sys, "argv", [*args, "--staging", "40"])
-            with pytest.raises(SystemExit, match="staging gate"):
-                policy.main()
-            settings = rows[3]["settings"] | {"buildDefinitionId": 40}
-            rule = rows[3] | {"id": 99, "settings": settings}
-            path.write_text(json.dumps([*rows, rule]), encoding="utf-8")
-            policy.main()
     with monkeypatch.context() as invalid:
-        invalid.setattr(sys, "argv", [*args, "--guard", "10"])
+        invalid.setattr(sys, "argv", [*args[:-1], "0"])
         with pytest.raises(SystemExit) as duplicate:
             policy.main()
         assert duplicate.value.code == 2
     rows[3]["settings"]["queueOnSourceUpdateOnly"] = True
     path.write_text(json.dumps(rows), encoding="utf-8")
-    with pytest.raises(SystemExit, match="shared checks"):
+    with pytest.raises(SystemExit, match="TTK PR checks"):
         policy.main()
     path.write_text("invalid", encoding="utf-8")
     with pytest.raises(SystemExit) as failure:
@@ -143,18 +120,18 @@ def test_cli(export_file: Path, monkeypatch: pytest.MonkeyPatch, branch: str) ->
         (1, "filenamePatterns", ["/app/*"]),
         (3, "manualQueueOnly", True),
         (4, "filenamePatterns", ["*.py"]),
-        (4, "validDuration", 60),
-        (5, "buildDefinitionId", 10),
-        (6, "allowSquash", True),
-        (6, "allowRebase", True),
-        (6, "allowRebaseMerge", True),
-        (6, "allowNoFastForward", False),
+        (3, "validDuration", 60),
+        (3, "buildDefinitionId", 20),
+        (4, "allowSquash", True),
+        (4, "allowRebase", True),
+        (4, "allowRebaseMerge", True),
+        (4, "allowNoFastForward", False),
     ],
 )
 def test_drift(index: int, setting: str, value: object) -> None:
     rows = snapshot()
     rows[index]["settings"][setting] = value
-    assert policy.findings(rows, REPO, "main", OWNER, BUILDS, MAINTAINER)
+    assert policy.findings(rows, REPO, "main", BUILD, MAINTAINER)
 
 
 @pytest.mark.parametrize("flag", ["isEnabled", "isBlocking", "isDeleted"])
@@ -162,7 +139,7 @@ def test_every_policy_required(flag: str) -> None:
     for index in range(len(snapshot())):
         rows = snapshot()
         rows[index][flag] = flag == "isDeleted"
-        assert policy.findings(rows, REPO, "main", OWNER, BUILDS, MAINTAINER)
+        assert policy.findings(rows, REPO, "main", BUILD, MAINTAINER)
 
 
 @pytest.mark.parametrize(
@@ -177,24 +154,22 @@ def test_wrong_scope(change: dict[str, str]) -> None:
     rows = snapshot()
     rows[0]["settings"]["scope"][0].update(change)
     with pytest.raises(ValueError, match="scope"):
-        policy.findings(rows, REPO, "main", OWNER, BUILDS, MAINTAINER)
+        policy.findings(rows, REPO, "main", BUILD, MAINTAINER)
 
 
-@pytest.mark.parametrize(
-    "change",
-    [
-        {"requiredReviewerIds": [OWNER]},
-        {"requiredReviewerIds": [REPO]},
-        {"filenamePatterns": []},
-        {"filenamePatterns": ["/scripts/*"]},
-        {"filenamePatterns": ["/pipelines/*", "/scripts/*", "!/scripts/release.py"]},
-        {"addedFilesOnly": True},
-        {"creatorVoteCounts": True},
-    ],
-)
-def test_sensitive_paths_require_the_named_maintainer(
-    change: dict[str, object],
-) -> None:
-    rows = snapshot()
-    rows[-1]["settings"].update(change)
-    assert policy.findings(rows, REPO, "main", OWNER, BUILDS, MAINTAINER)
+@pytest.mark.parametrize("branch", ["dev", "main"])
+def test_group_merge_and_single_build(branch: str) -> None:
+    for index, changes in [
+        (1, {"requiredReviewerIds": [OWNER]}),
+        (1, {"minimumApproverCount": 2}),
+        (1, {"creatorVoteCounts": False}),
+        (4, {"allowSquash": branch != "dev"}),
+        (4, {"allowNoFastForward": branch != "main"}),
+        (4, {"allowRebase": True}),
+    ]:
+        rows = snapshot(branch)
+        rows[index]["settings"].update(changes)
+        assert policy.findings(rows, REPO, branch, BUILD, MAINTAINER)
+    rows = snapshot(branch)
+    rows.append(rows[3] | {"id": 99})
+    assert policy.findings(rows, REPO, branch, BUILD, MAINTAINER)

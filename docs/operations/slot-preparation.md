@@ -102,7 +102,7 @@ databases, storage and queues. Deny production access by identity and network.
    in the protected change record. Recheck after changes. Missing evidence or
    unexpected access blocks deployment. Disable connection use, preserve logs
    and restore the reviewed sandbox baseline under administrator control.
-   Respect any outstanding [reservation](release-runbook.md#maintain-one-reservation-8b).
+   Freeze competing writers and follow [recovery](release-runbook.md#rehearse-recovery-9a).
 
 ## Check the redacted record locally
 
@@ -180,5 +180,4 @@ passed with 95.45% application coverage. Ruff, mypy and Gitleaks passed.
 
 For a local reversal, restore only the previous isolation subsection in the
 release runbook and remove this guide, the checker and its test together.
-Preserve unrelated pending changes. Review the new script with the
-[control fingerprint](release-runbook.md#configure-the-test-project) before rollout.
+Preserve unrelated pending changes. Have a maintainer review the script before rollout.

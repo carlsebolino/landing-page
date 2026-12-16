@@ -62,22 +62,24 @@ Read and follow the [required folder structure](../application/architecture.md#r
 
 Branch from `dev` into short-lived `feature/*`, `fix/*`, `chore/*` or equivalent branches. Open PRs into `dev`; promote `dev` into `main` only through an approved PR. Keep `dev` and `main` protected. Do not directly push or force-push protected branches, bypass policies, auto-approve your own changes or delete long-lived branches. Prefer small focused commits and descriptive Conventional Commit messages when committing is authorized.
 
-Human `ttk_contributor` members may explicitly approve their own PRs, staging builds
-and production swaps. This does not authorize agents to approve on their behalf.
-Retain the separate named maintainer review for sensitive files.
+Require one explicit `TTK_Maintainers` vote for every PR into these targets,
+resolved comments and fresh automatic TTK PR checks. A human maintainer may
+approve their own PR. Contributor membership alone is insufficient. Never
+approve on a person's behalf. Maintainers must inspect changes to pipelines,
+scripts, dependencies, test settings and governance. PR YAML can change itself.
 
-Require one group vote, resolved comments and passing automatic build validation for both protected branches. Configure Azure Repos branch policies and required status checks outside YAML. Main promotion requires `dev` as source, no-fast-forward merge strategy, equality of proposed main and source dev trees, and an eligible successful CI artifact for that exact dev commit. Do not squash or rebase the promotion. Reconcile branch divergence in `dev` and validate again. Treat production hotfixes as expedited changes through the same protected flow; an emergency exception requires explicit approval and reconciliation before normal releases resume.
+Squash into dev. Run all eight checks, build once and verify the package in
+staging. For main, require the same-repository dev source, identical proposed
+and source trees, and matching successful staging evidence. Use Basic merge
+only. Reconcile divergence on dev and repeat validation. Apply this workflow
+to expedited changes too. Retest the staged ZIP after merge. Never rebuild for
+promotion or substitute a PR vote for external deployment approvals.
 
-After a merge into `dev`, run the quality checks, build once and validate that exact package
-in staging. Require matching staging evidence for the `dev` to `main` PR. After merge, repeat
-the checks on `main` and verify the staged build before explicit production approval and
-slot swap. Never rebuild for promotion. Hold one shared exclusive lock from staging deployment
-through review, approval, swap, verification and any recovery.
-
-The definitions in `pipelines/` implement the [release safeguards](../operations/release-runbook.md)
-for local review. Keep the protected coordinator, external approval configuration and
-independent policy guards outside contributor control. Changes to governance or enforcement
-require maintainer review. Record local and server results separately in the
-[acceptance record](../operations/acceptance.md#acceptance-criteria-in-original-order).
-Keep the original scenario numbers and wording. Require independent evidence
-from the target environment before reporting enforcement.
+Keep PR jobs isolated from deployment access. Serialize both writes through
+the shared protected Azure environment. Recheck the evidence and both live
+identities before swap. Stop on replacement, uncertain state or failed health.
+Keep the old coordinator inactive and preserve unresolved legacy reservations.
+Follow the [release runbook](../operations/release-runbook.md). Record local and
+server results separately in the [acceptance record](../operations/acceptance.md#acceptance-criteria-in-original-order).
+Keep original scenario numbers and wording. Require independent target evidence
+before reporting enforcement.

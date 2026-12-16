@@ -1,4 +1,4 @@
-# Protected variables pin an independently verified dev run, never a branch tip.
+# DEV_RUN is the explicit staging input or the run from verified staging evidence.
 steps:
   - task: DownloadPipelineArtifact@2
     inputs:

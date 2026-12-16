@@ -6,6 +6,9 @@ trigger:
       - dev
 pr: none
 
+variables:
+  - group: TTK-Shared
+
 pool:
   vmImage: ubuntu-24.04
 

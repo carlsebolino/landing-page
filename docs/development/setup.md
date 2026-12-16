@@ -25,7 +25,7 @@ revision and leave sign-off open.
 1. Run `git rev-parse HEAD` and `git status --short --untracked-files=all`.
    Match the full SHA to the review and require empty status. Check that
    `git ls-files .githooks pipelines scripts/check.py` lists both hooks,
-   the five YAML files and the check runner.
+   the four definitions and three YAML templates and the check runner.
 2. Follow [PowerShell setup](#optional-powershell-setup-and-launch) or
    [Linux setup](#linux-setup). Expect matching installed pins and a clean
    `pip check`. Use the new environment's Python for the remaining commands.
@@ -161,7 +161,7 @@ reviewed revision includes all required files before signing off.
 ### Rehearse release controls locally
 
 Run `python -m pytest -q tests/test_dev_build.py tests/test_release.py` in the
-project environment. The tests use temporary Git objects, a local release journal
+project environment. The tests use temporary Git objects, retained staging reports
 and simulated cloud operations. For a real Linux package and loopback server,
 follow [the ZIP rehearsal](../operations/release-runbook.md#rehearse-the-extracted-linux-zip-locally-7a).
 No cloud account is needed. A local checkout normally has no build marker, so
@@ -258,11 +258,11 @@ together. Stop on a checksum mismatch.
 
 Developers can disable or edit local hooks. Azure Repos must independently protect
 `dev` and `main` against direct and force pushes, deletion and unauthorized bypass.
-Require a `ttk_contributor` vote, resolved comments and fresh build validation
-of the proposed merge. Members may approve their own PRs. Keep the
-[maintainer rule](../operations/branch-governance.md#sensitive-file-ownership)
-for sensitive files. A trusted validator must restrict `main` promotions to `dev` in the
-same repository. See the [release safeguards](../operations/release-runbook.md).
+Require a `TTK_Maintainers` vote, resolved comments and fresh TTK PR checks.
+A maintainer may explicitly approve their own PR. Check the
+[reviewer rules](../operations/branch-governance.md#reviewer-decisions).
+Only same-repository dev can promote to main with matching staging evidence.
+See the [release safeguards](../operations/release-runbook.md).
 
 ## Run or debug in VS Code
 

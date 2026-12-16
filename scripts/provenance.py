@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from zipfile import ZipFile
 
-from scripts import locks, package, pr_guard, validate_main_pr
+from scripts import git_checks, locks, package, validate_main_pr
 
 FILES = ("release.zip", "runtime.cdx.json", "tests.xml", "summary.md")
 MANIFEST = "manifest.json"
@@ -82,7 +82,7 @@ def evidence(folder: Path, run: Run) -> dict[str, object]:
 
 
 def write(folder: Path, run_id: str, commit: str) -> None:
-    tree = pr_guard.git("rev-parse", "HEAD^{tree}").decode().strip()
+    tree = git_checks.git("rev-parse", "HEAD^{tree}").decode().strip()
     run = Run.configured(run_id, commit, tree)
     data = evidence(folder, run)
     data["created"] = datetime.now(UTC).isoformat()

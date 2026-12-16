@@ -30,13 +30,12 @@ def snapshot(*parents: str) -> str:
 
 
 @pytest.fixture
-def guard() -> Iterator[Path]:
+def checker() -> Iterator[Path]:
     with tempfile.TemporaryDirectory() as folder, pytest.MonkeyPatch.context() as patch:
         for key in list(os.environ):
             if key.startswith("GIT_"):
                 patch.delenv(key)
-        protected = Path(folder) / "protected.py"
-        shutil.copy(ROOT / "scripts/pr_guard.py", protected)
+        script = ROOT / "scripts/git_checks.py"
         checkout = Path(folder) / "checkout"
         checkout.mkdir()
         patch.chdir(checkout)
@@ -44,25 +43,21 @@ def guard() -> Iterator[Path]:
         git("config", "user.name", "PR fixture")
         git("config", "user.email", "fixture@example.invalid")
         git("config", "commit.gpgSign", "false")
-        for name in ("pipelines/pr.yml", "scripts/check.py", "scripts/pr_guard.py"):
-            Path(name).parent.mkdir(exist_ok=True)
-            shutil.copy(ROOT / name, name)
         git("update-ref", "HEAD", snapshot())
-        approved = subprocess.check_output(  # noqa: S603
-            [sys.executable, "-I", "-S", protected, "--fingerprint"], text=True
-        ).strip()
-        patch.setenv("VALIDATOR_CONTROLS_SHA256", approved)
+        patch.setenv("BUILD_REPOSITORY_PROVIDER", "TfsGit")
+        patch.setenv("SYSTEM_TEAMPROJECTID", REPO)
+        patch.setenv("VALIDATOR_PROJECT_ID", REPO)
         patch.setenv("VALIDATOR_REPOSITORY_ID", REPO)
         patch.setenv("BUILD_REPOSITORY_ID", REPO)
         patch.setenv("BUILD_REASON", "PullRequest")
         patch.setenv("BUILD_SOURCEBRANCH", "refs/pull/42/merge")
         patch.setenv("SYSTEM_PULLREQUEST_PULLREQUESTID", "42")
         patch.setenv("SYSTEM_PULLREQUEST_TARGETBRANCH", "refs/heads/dev")
-        yield protected
+        yield script
 
 
 def propose(
-    guard: Path, overrides: dict[str, str] | None = None, *, divergent: bool = False
+    checker: Path, overrides: dict[str, str] | None = None, *, divergent: bool = False
 ) -> int:
     target = git("rev-parse", "HEAD")
     Path("main.py").write_text("answer = 42\n", encoding="utf-8")
@@ -76,7 +71,7 @@ def propose(
     )
     env.update(overrides or {})
     result = subprocess.run(  # noqa: S603
-        [sys.executable, "-I", "-S", guard],
+        [sys.executable, "-I", "-S", checker],
         env=env,
         capture_output=True,
         text=True,
@@ -87,22 +82,8 @@ def propose(
 
 
 @pytest.mark.parametrize("target", ["refs/heads/dev", "refs/heads/main"])
-def test_accept_application_change(guard: Path, target: str) -> None:
-    assert propose(guard, {"SYSTEM_PULLREQUEST_TARGETBRANCH": target}) == 0
-
-
-@pytest.mark.parametrize(
-    ("path", "replacement"),
-    [
-        ("pipelines/pr.yml", "steps: [{bash: 'exit 0'}]\n"),
-        ("scripts/check.py", "raise SystemExit(0)\n"),
-        ("scripts/pr_guard.py", "raise SystemExit(0)\n"),
-        ("pytest.py", "raise SystemExit(0)\n"),
-    ],
-)
-def test_reject_bypass(guard: Path, path: str, replacement: str) -> None:
-    Path(path).write_text(replacement, encoding="utf-8")
-    assert propose(guard) == 1
+def test_accept_application_change(checker: Path, target: str) -> None:
+    assert propose(checker, {"SYSTEM_PULLREQUEST_TARGETBRANCH": target}) == 0
 
 
 @pytest.mark.parametrize(
@@ -112,18 +93,19 @@ def test_reject_bypass(guard: Path, path: str, replacement: str) -> None:
         {"SYSTEM_PULLREQUEST_SOURCECOMMITID": "b" * 40},
         {"BUILD_SOURCEBRANCH": "refs/heads/dev"},
         {"BUILD_REASON": "Manual"},
-        {"VALIDATOR_CONTROLS_SHA256": ""},
+        {"BUILD_REPOSITORY_PROVIDER": "GitHub"},
+        {"SYSTEM_TEAMPROJECTID": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"},
         {"BUILD_REPOSITORY_ID": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"},
     ],
 )
-def test_reject_wrong_context(guard: Path, mismatch: dict[str, str]) -> None:
-    assert propose(guard, mismatch) == 1
+def test_reject_wrong_context(checker: Path, mismatch: dict[str, str]) -> None:
+    assert propose(checker, mismatch) == 1
 
 
-def test_main_requires_identical_tree(guard: Path) -> None:
+def test_main_requires_identical_tree(checker: Path) -> None:
     assert (
         propose(
-            guard,
+            checker,
             {"SYSTEM_PULLREQUEST_TARGETBRANCH": "refs/heads/main"},
             divergent=True,
         )

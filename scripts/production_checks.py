@@ -16,9 +16,10 @@ def check(
     staging_definition: int,
     staging_environment: int,
     approvers: str,
-    reservation_seconds: int,
+    evidence_ttl_seconds: int,
 ) -> None:
     if not isinstance(record, dict) or record.keys() != {
+        "thread-slots",
         "ttk_contributor",
         "staging",
         "production",
@@ -31,13 +32,21 @@ def check(
             environment,
             staging_definition,
             staging_environment,
-            reservation_seconds,
+            evidence_ttl_seconds,
         )
         <= 0
         or definition == staging_definition
         or environment == staging_environment
     ):
         raise ValueError("Invalid protected settings")
+    require_match(
+        record["thread-slots"],
+        {
+            "allowedPipelines": sorted([definition, staging_definition]),
+            "openAccess": False,
+            "exclusiveLock": True,
+        },
+    )
     group = guid(approvers)
     require_match(
         record["ttk_contributor"],
@@ -56,7 +65,7 @@ def check(
         if not isinstance(settings, dict):
             raise TypeError("Expected a resource review")
         minutes = settings.get("timeoutMinutes")
-        if type(minutes) is not int or not 0 < minutes * 60 < reservation_seconds:
+        if type(minutes) is not int or not 0 < minutes * 60 < evidence_ttl_seconds:
             raise ValueError("Check approval timeout")
         expected: dict[str, object] = {
             "allowedPipelines": [staging_definition if staging else definition],
@@ -89,7 +98,7 @@ def main() -> None:
     parser.add_argument("--staging-definition", required=True, type=int)
     parser.add_argument("--staging-environment", required=True, type=int)
     parser.add_argument("--approvers", required=True, help="ttk_contributor GUID")
-    parser.add_argument("--reservation-seconds", required=True, type=int)
+    parser.add_argument("--evidence-ttl-seconds", required=True, type=int)
     args = parser.parse_args()
     try:
         record = json.loads(
@@ -103,11 +112,11 @@ def main() -> None:
             staging_definition=args.staging_definition,
             staging_environment=args.staging_environment,
             approvers=args.approvers,
-            reservation_seconds=args.reservation_seconds,
+            evidence_ttl_seconds=args.evidence_ttl_seconds,
         )
     except (OSError, ValueError, TypeError, RecursionError):
         parser.error(
-            "Invalid access review. Check ttk_contributor and all three resources."
+            "Invalid access review. Check ttk_contributor and the deployment resources."
         )
     print(
         "Offline staging and swap profile matched. Verify Azure enforcement separately."
