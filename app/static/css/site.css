@@ -187,6 +187,19 @@ a:hover {
   border: 1px solid var(--dark-blue);
 }
 
+/* HTTP errors */
+body:has([data-page="error"]) {
+  background: var(--navy);
+}
+
+[data-page="error"] .home-wrap {
+  padding-top: clamp(56px, 14vh, 160px);
+}
+
+[data-page="error"] h1 {
+  font-size: clamp(36px, 5vw, 52px);
+}
+
 /* Home */
 .home-wrap {
   padding-block: 56px;

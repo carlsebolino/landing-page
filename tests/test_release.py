@@ -968,7 +968,7 @@ def test_real_merge_uses_recorded_source_when_dev_advances(checkout: Pair) -> No
     git("config", "user.email", "fixture@example.invalid")
     git("config", "commit.gpgSign", "false")
     target = git("commit-tree", git("write-tree"), "-m", "target")
-    for name in package.REQUIRED:
+    for name in ("main.py", "config.py", "app/__init__.py"):
         path = Path(name)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"fixture\n")

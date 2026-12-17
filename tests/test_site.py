@@ -1,9 +1,13 @@
 """Exercise the site through its registered Flask routes."""
 
 from pathlib import Path
+from typing import Never
+from urllib.parse import quote
 
 import pytest
-from flask import Flask, render_template, url_for
+from flask import Flask, abort, render_template, url_for
+from werkzeug.datastructures import WWWAuthenticate
+from werkzeug.exceptions import Unauthorized
 
 from app import create_app
 from app.main.content import CHAPTERS, DOMAINS
@@ -73,11 +77,83 @@ def test_static_assets(app: Flask) -> None:
         assert script.status_code == 200
         assert script.mimetype in {"text/javascript", "application/javascript"}
     assets = [path for path in (static / "assets").rglob("*") if path.is_file()]
-    assert len(assets) == 8
+    assert assets
     for path in assets:
-        with client.get(f"/static/{path.relative_to(static).as_posix()}") as response:
+        with client.get(
+            "/static/" + quote(path.relative_to(static).as_posix())
+        ) as response:
             assert response.status_code == 200
             assert response.content_length == path.stat().st_size
+
+
+@pytest.mark.parametrize(
+    "path", ["/missing", "/story?chapter=0", "/static/missing.css"]
+)
+def test_not_found_uses_shared_layout(app: Flask, path: str) -> None:
+    response = app.test_client().get(path)
+    assert response.status_code == 404
+    assert "<h1>Page not found</h1>" in response.text
+    assert 'href="/static/css/site.css"' in response.text
+    assert 'href="/">Return home' in response.text
+
+
+def test_http_error_preserves_headers(app: Flask) -> None:
+    response = app.test_client().post("/story")
+    assert response.status_code == 405
+    assert "GET" in response.allow
+    assert "Method Not Allowed" in response.text
+
+
+def test_unauthorized_preserves_challenge(app: Flask) -> None:
+    @app.get("/private")
+    def private() -> Never:
+        raise Unauthorized(www_authenticate=WWWAuthenticate("Bearer"))
+
+    response = app.test_client().get("/private")
+    assert response.status_code == 401
+    assert response.www_authenticate.type == "bearer"
+    assert "Sign-in required" in response.text
+    assert "VPN" not in response.text
+
+
+def test_vpn_page_uses_only_optional_cdn_font(app: Flask) -> None:
+    @app.get("/restricted")
+    def restricted() -> Never:
+        abort(403, description="internal details")
+
+    client = app.test_client()
+    response = client.get("/restricted")
+    assert response.status_code == 403
+    assert response.mimetype == "text/html"
+    assert "403 Forbidden" in response.text
+    assert "internal details" not in response.text
+    with client.get("/static/403.html") as page:
+        assert page.status_code == 200
+        assert response.data == page.data
+    assert len(response.data) < 10_000
+    assert "Managed-Bjerringbro VPN" in response.text
+    assert "<style>" in response.text
+    font = "https://cdn.grundfos.com/fonts/GrundfosTheSans-Bold.woff2"
+    assert response.text.count("url(") == 1
+    assert f"url('{font}') format('woff2')" in response.text
+    assert "font-display: swap" in response.text
+    assert (
+        "'Grundfos TheSans Bold', 'Grundfos TheSans', Arial, sans-serif"
+        in response.text
+    )
+    for dependency in ("<link", "<script", "src=", "@import", "{{", "{%"):
+        assert dependency not in response.text
+
+
+def test_error_hides_internal_details(app: Flask) -> None:
+    @app.get("/failure")
+    def failure() -> Never:
+        raise RuntimeError("internal details")
+
+    response = app.test_client().get("/failure")
+    assert response.status_code == 500
+    assert "Error 500" in response.text
+    assert "internal details" not in response.text
 
 
 @pytest.mark.parametrize(

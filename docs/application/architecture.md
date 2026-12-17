@@ -5,7 +5,8 @@ The root entry point [`main.py`](../../main.py) calls
 Running the file directly starts the local development server.
 The factory loads [`Config`](../../config.py) and requires a nonblank string for
 `APP_NAME`. Invalid configuration raises `ValueError` before the factory registers
-the [`main` Blueprint](../../app/main/__init__.py).
+the [`main` Blueprint](../../app/main/__init__.py) and
+the [`errors` Blueprint](../../app/errors/__init__.py).
 
 The Blueprint imports [its routes](../../app/main/routes.py) after creating `bp`.
 `main.index` renders [Home](../../app/templates/home.html) with shared
@@ -32,6 +33,7 @@ feature or module when it already owns the behavior.
 | Entry point, settings and application factory | Keep `main.py` and `config.py` at the root. Keep the single factory in `app/__init__.py`. |
 | Routes and shared content for the five screens | Use `app/main/routes.py` and `app/main/content.py`. A separate Blueprint belongs in a sibling Python package under `app/`. Register it in the factory. |
 | Jinja pages and partials | Use `app/templates/`. Prefix shared partials with `_`. |
+| Standalone VPN notice | Keep [403.html](../../app/static/403.html) in `app/static/` with its CSS and artwork inline. Use this same file for Azure App Service. |
 | Styles, scripts and media | Use `app/static/css/`, `app/static/js/` and the `fonts/`, `images/` or `video/` folders under `app/static/assets/`. |
 | Automated tests | Use `tests/test_<name>.py` at the repository root. Extend the relevant module when possible. |
 | Checks, packaging and release tools | Put Python tooling in `scripts/`, Git hook entry points in `.githooks/` and Azure YAML definitions and templates in `pipelines/`. |
@@ -67,7 +69,7 @@ its feature guide under `docs/features/`.
    intentional moves, update imports, template references, asset URLs,
    tests, automation and documentation in the same change. Update the
    [project map](../../AGENTS.md#project-map) and this table when the layout changes.
-4. For added or renamed templates and static files, check `REQUIRED` in
+4. For added or renamed templates and static files, check `application_files()` in
    [package.py](../../scripts/package.py) and run the
    [package tests](../../tests/test_package.py). A file in the right folder
    can still fail packaging if it is missing from the reviewed inputs.
@@ -83,7 +85,7 @@ Home uses the poster starting with `4d101655` and Story uses `a33530ea`.
 faces from `../assets/fonts/`. The logo and posters use `/static/assets/images/`.
 These URLs and `/static/assets/video/` rely on the host's access restrictions.
 
-[Package inputs](../../scripts/package.py) come from the Git index and
+[Package inputs](../features/package-inputs.md) come from the Git index and
 matching regular files. Include the templates, script and media under
 `app/` in the reviewed revision. The original export is unnecessary at runtime.
 
@@ -100,6 +102,11 @@ Omitting the parameter selects the first value. Empty, repeated and unknown
 selections return 404. Only chapter 1 has a video. The interviews are pending
 and Progress uses sample data. Contribution types share the same four fields.
 The preview has no submit action, storage or POST endpoint.
+
+The [HTTP error handler](../features/http-errors.md) applies across Blueprints,
+including routing errors. Flask serves the standalone VPN notice for 403 and
+uses the shared layout for other HTTP exceptions. Explicit health responses
+keep their JSON body and cache policy.
 
 `GET /healthz` reads the non-secret `build-id.txt` beside `main.py` and returns
 the packaged build ID with caching disabled. A missing or invalid marker returns

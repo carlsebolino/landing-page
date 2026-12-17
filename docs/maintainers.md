@@ -49,8 +49,8 @@ documentation. Check package inputs for new templates and static assets.
 3. Check [package inputs](../scripts/package.py) for new or renamed files.
    The builder compares `app/`, `main.py` and `config.py` with the Git index.
    Untracked or ignored inputs and unstaged differences can break the build
-   even when local Flask renders correctly. Review `REQUIRED` for templates
-   and static files, and check the [ZIP tests](../tests/test_package.py).
+   even when local Flask renders correctly. Review [new package inputs](features/package-inputs.md)
+   and check the [ZIP tests](../tests/test_package.py).
 4. For a media change, review the asset hashes and the
    [staged file check](../scripts/pre_commit.py). Only the pinned MP4 at its
    exact path, mode, size and digest qualifies for the size exception.

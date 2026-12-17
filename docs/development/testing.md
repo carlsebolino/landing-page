@@ -56,8 +56,8 @@ for the order of checks and how to investigate each one.
 
 | Test module | What it checks |
 | --- | --- |
-| [test_app.py](../../tests/test_app.py) | The factory registers the Blueprint, isolates configuration and rejects invalid `APP_NAME` values. Home renders through WSGI. Health exposes only a valid build ID and disables caching. |
-| [test_site.py](../../tests/test_site.py) | Checks navigation, default and invalid selections, chapter links, static responses and posters. Verifies sample figures, pending interviews, disabled Send and rejected POSTs. |
+| [test_app.py](../../tests/test_app.py) | The factory registers both Blueprints, isolates configuration and rejects invalid `APP_NAME` values. Home renders through WSGI. Health exposes only a valid build ID and disables caching. |
+| [test_site.py](../../tests/test_site.py) | Checks navigation, selections, chapter links, static responses, posters and the contribution preview. Exercises routing failures, error headers, the standalone VPN page and production error handling. |
 
 ## Local checks and Git hooks
 
@@ -84,7 +84,7 @@ for the order of checks and how to investigate each one.
 
 | Test module | What it checks |
 | --- | --- |
-| [test_package.py](../../tests/test_package.py) | Uses a simulated install to inspect ZIP layout, asset hashes and build identity. Rejects unexpected inputs, modified files and invalid archive entries before extraction. |
+| [test_package.py](../../tests/test_package.py) | Uses a simulated install to check new tracked templates and assets, original asset hashes and build identity. Rejects unsafe inputs, modified files and invalid archive entries before extraction. |
 | [test_dev_build.py](../../tests/test_dev_build.py) | Checks the pinned checkout and completed PR evidence, including the blocking policy and maintainer credit for all votes. Stops publication after failed checks, a failed scan or startup, or a changed package. |
 | [test_slot_preparation.py](../../tests/test_slot_preparation.py) | Reads the slot guide’s example and checks host names, runtime, traffic, job isolation, permissions, probes and pipeline connections. |
 | [test_production_checks.py](../../tests/test_production_checks.py) | Reads the runbook’s access review. Rejects excessive queue or edit rights, disabled member self-approval, mismatched groups across staging and production, missing locks and invalid time limits. |

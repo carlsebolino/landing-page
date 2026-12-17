@@ -9,6 +9,8 @@ this index and from the guide where a reader would look for it.
 
 - [Existing site screens and example URLs](../../README.md#explore-the-site)
 - [Route selections and defaults](../application/architecture.md#route-behavior)
+- [HTTP errors and the standalone VPN notice](http-errors.md)
+- [Adding files to the deployment ZIP](package-inputs.md)
 - [Jinja formatting in VS Code and the terminal](jinja-formatting.md)
 - [Basic Azure deployment](azure-deployment.md)
 - [Diagnose Dev Build authorization failures](dev-build-diagnostics.md)
