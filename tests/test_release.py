@@ -1675,10 +1675,16 @@ def test_release_shell_diagnostics(candidate: tuple[Path, Pin]) -> None:
     tmp_path = candidate[0].parent
     git = shutil.which("git")
     assert git
-    bash = (
-        str(Path(git).parents[1] / "bin/bash.exe") if os.name == "nt" else "/bin/bash"
-    )
-    if not Path(bash).exists():
+    bash = Path("/bin/bash")
+    if os.name == "nt":
+        # Git hooks can put mingw64/libexec/git-core ahead of cmd on PATH.
+        root = Path(git).parents[1]
+        if root.name.lower() == "libexec":
+            root = root.parent
+        if root.name.lower() in {"mingw64", "mingw32", "usr"}:
+            root = root.parent
+        bash = root / "bin/bash.exe"
+    if not bash.is_file():
         pytest.skip("Requires Bash or Git for Windows")
 
     def shell(script: str) -> subprocess.CompletedProcess[str]:

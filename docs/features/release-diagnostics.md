@@ -28,7 +28,11 @@ can leave no report. A deployment report alone cannot prove manual acceptance.
 ## How to verify it
 
 Run `python -m pytest -q tests/test_release.py -k diagnostics` with the project
-interpreter and Bash or Git for Windows. The [offline tests](../../tests/test_release.py)
+interpreter and Bash or Git for Windows. To investigate a skipped test, run
+`python -m pytest -q -rs tests/test_release.py::test_release_shell_diagnostics`.
+On Windows the test looks for `bin/bash.exe` under the Git installation even
+when the push hook finds Git in `mingw64/bin` or `mingw64/libexec/git-core`.
+The [offline tests](../../tests/test_release.py)
 exercise failure reports, redaction, exit status and missing files.
 An authorized operator must check the hosted logs and artifact conditions in
 an isolated sandbox before rollout. Verify success still publishes the full report.
