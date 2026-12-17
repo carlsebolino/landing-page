@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}{{ code }} · {{ name }} · {{ super() }}{% endblock %}
+{% block content %}
+  <main data-page="error" class="home-hero">
+    <div class="home-wrap">
+      <div class="hero-intro">
+        <div class="hero-label">Error {{ code }}</div>
+        {% if code == 404 %}
+          <h1>Page not found</h1>
+          <p>Check the link or return home to find the page you need.</p>
+        {% elif code == 401 %}
+          <h1>Sign-in required</h1>
+          <p>Sign in with your work account and try again.</p>
+        {% elif code >= 500 %}
+          <h1>Something went wrong</h1>
+          <p>We couldn’t load this page. Please try again in a few minutes.</p>
+        {% else %}
+          <h1>{{ name }}</h1>
+          <p>We couldn’t complete your request. Return home and try again.</p>
+        {% endif %}
+        <div class="home-actions">
+          <a class="home-button primary"
+             href="{{ url_for('main.index') }}">Return home</a>
+        </div>
+      </div>
+    </div>
+  </main>
+{% endblock %}

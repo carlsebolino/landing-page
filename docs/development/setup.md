@@ -141,6 +141,8 @@ Start `python -m flask run` in the configured environment. Open
 [Home](http://127.0.0.1:5173/) and use the navigation to visit each page.
 Try every [selection](../../README.md#explore-the-site). Reload a selected
 URL and check Back and Forward. An unknown selection should return 404.
+Check the [VPN notice and recovery link](../features/http-errors.md#how-to-verify-it)
+at desktop and mobile widths.
 
 Check the distinct posters and seek in the video on Home and chapter 1.
 Chapter 2 still says Live but has no recording. Check the pending interviews,
@@ -156,7 +158,7 @@ python scripts/check.py all
 Check `git status --short --untracked-files=all`. A local render can use
 untracked files that a fresh checkout lacks. The Linux package builder
 rejects untracked, ignored or unstaged application inputs. Confirm the
-reviewed revision includes all required files before signing off.
+reviewed revision includes all [application inputs](../features/package-inputs.md) before signing off.
 
 ### Rehearse release controls locally
 

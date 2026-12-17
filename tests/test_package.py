@@ -38,10 +38,21 @@ def checkout() -> Iterator[Path]:
         local.chdir(folder)
         git_checks.git("init", "-q")
         git_checks.git("config", "core.autocrlf", "false")
-        for name in package.REQUIRED | {"requirements.txt", "locks/linux-runtime.txt"}:
+        shutil.copytree(
+            locks.ROOT / "app", "app", ignore=shutil.ignore_patterns("__pycache__")
+        )
+        for name in (
+            "main.py",
+            "config.py",
+            "requirements.txt",
+            "locks/linux-runtime.txt",
+        ):
             dest = Path(name)
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(locks.ROOT / name, dest)
+        Path("app/templates/nested").mkdir()
+        Path("app/templates/nested/help.html").write_bytes(b"Help")
+        Path("app/static/assets/images/new #1.svg").write_bytes(b"<svg/>")
         Path("app/main/extra.py").write_bytes(b"value = 1\n")
         Path(".gitignore").write_bytes(b"ignored.*\n__pycache__/\n")
         for extra in (
@@ -95,6 +106,9 @@ def test_extracts_only_runtime_and_app_at_zip_root(archive: Path) -> None:
         }
         assert (site / "app/main/routes.py").is_file()
         assert (site / "app/main/extra.py").is_file()
+        assert (site / "app/templates/nested/help.html").read_bytes() == b"Help"
+        assert (site / "app/static/assets/images/new #1.svg").read_bytes() == b"<svg/>"
+        assert (site / "app/static/403.html").is_file()
         assert (site / "app/templates/base.html").is_file()
         for template in (
             "home",
@@ -107,11 +121,12 @@ def test_extracts_only_runtime_and_app_at_zip_root(archive: Path) -> None:
             assert (site / f"app/templates/{template}.html").is_file()
         assert (site / "app/static/css/site.css").is_file()
         assert (site / "app/static/js/site.js").is_file()
-        assert {
+        digests = {
             path.name: hashlib.sha256(path.read_bytes()).hexdigest()
             for path in (site / "app/static/assets").rglob("*")
             if path.is_file()
-        } == ASSETS
+        }
+        assert ASSETS.items() <= digests.items()
         assert not (site / package.PACKAGES / "bin").exists()
         assert (site / "build-id.txt").read_text() == "local-7a\n"
 
@@ -170,10 +185,10 @@ def test_rejects_unsupported_build(
 @pytest.mark.parametrize(
     ("case", "message"),
     [
-        ("missing", "Missing required"),
+        ("missing", "Missing startup"),
         ("untracked", "Untracked"),
         ("ignored", "ignored"),
-        ("unexpected", "Unexpected application"),
+        ("hidden", "Unsafe application"),
         ("symlink", "regular tracked"),
         ("modified", "differ from the index"),
     ],
@@ -183,13 +198,13 @@ def test_bad_input_stops_before_install(
 ) -> None:
     name = "app/templates/base.html"
     if case == "missing":
-        git_checks.git("rm", "-q", "-f", name)
+        git_checks.git("rm", "-q", "-f", "main.py")
     elif case == "untracked":
         git_checks.git("rm", "--cached", "-q", "-f", name)
     elif case == "ignored":
         Path("app/static/css/ignored.css").touch()
-    elif case == "unexpected":
-        Path("app/static/assets/images/screenshot.png").touch()
+    elif case == "hidden":
+        Path("app/static/.env").touch()
         git_checks.git("add", "app")
     elif case == "symlink":
         oid = git_checks.git("rev-parse", ":" + name).decode().strip()

@@ -31,7 +31,12 @@ Only chapter 1 has video. The interviews are pending and the progress figures
 are examples. Contribute previews the fields for each choice. Sending is
 disabled. The application has no login and saves or emails nothing.
 
+Preview the [standalone 403 VPN notice](http://127.0.0.1:5173/static/403.html)
+or [try a 404](http://127.0.0.1:5173/story?chapter=0).
+See [HTTP errors](docs/features/http-errors.md) for the Azure access restriction page.
+
 Edit [shared content](app/main/content.py) and [Jinja templates](app/templates/).
+The [ZIP builder](docs/features/package-inputs.md) discovers files under `app/` from Git.
 Flask serves [site.css](app/static/css/site.css), [site.js](app/static/js/site.js)
 and eight original assets from [app/static/assets/](app/static/assets/).
 The four fonts, logo, two posters and shared MP4 live in `fonts/`, `images/`

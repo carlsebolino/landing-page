@@ -21,9 +21,10 @@ def app() -> Flask:
     return create_app(TestingConfig)
 
 
-def test_factory_registers_main_blueprint(app: Flask) -> None:
+def test_factory_registers_blueprints(app: Flask) -> None:
     assert app.testing
     assert "main" in app.blueprints
+    assert "errors" in app.blueprints
     assert "main.index" in app.view_functions
 
 

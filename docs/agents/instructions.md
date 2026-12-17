@@ -33,7 +33,7 @@ Read and follow the [required folder structure](../application/architecture.md#r
    links working. Check [site.js](../../app/static/js/site.js) for history,
    panel replacement and local contribution type switching. Contribute is a
    preview. It has no submission endpoint.
-3. For new templates or static assets, inspect `REQUIRED` in
+3. For new templates or static assets, inspect `application_files()` in
    [package.py](../../scripts/package.py) and the [package tests](../../tests/test_package.py).
    Report untracked or unstaged inputs that prevent assembly. A successful
    local render alone cannot establish what ships.

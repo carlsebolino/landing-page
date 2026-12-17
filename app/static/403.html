@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <title>403 Forbidden · The Thread to Knowledge</title>
+    <style>
+      @font-face {
+        font-family: 'Grundfos TheSans Bold';
+        src: url('https://cdn.grundfos.com/fonts/GrundfosTheSans-Bold.woff2') format('woff2');
+        font-weight: 700;
+        font-display: swap;
+      }
+      :root {
+        font-family: 'Grundfos TheSans', Arial, sans-serif;
+        color: #fff;
+        background: #092844;
+      }
+      h1, strong, .label, a {
+        font-family: 'Grundfos TheSans Bold', 'Grundfos TheSans', Arial, sans-serif;
+        font-weight: 700;
+      }
+      body, h1, p { margin: 0; }
+      .wrap {
+        max-width: 1200px;
+        margin: auto;
+        padding-inline: clamp(20px, 5vw, 32px);
+      }
+      header { border-bottom: 1px solid #11497b; }
+      header .wrap {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-height: 60px;
+        letter-spacing: .06em;
+      }
+      header span {
+        border-left: 1px solid #47a6ff;
+        padding-left: 12px;
+        color: #bfd3e3;
+        font-size: 14px;
+        letter-spacing: normal;
+      }
+      main {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 48px;
+        padding-block: clamp(56px, 14vh, 160px);
+      }
+      .label {
+        color: #47a6ff;
+        font-size: 13px;
+        text-transform: uppercase;
+        letter-spacing: .12em;
+      }
+      h1 {
+        margin: 20px 0;
+        font-size: clamp(36px, 5vw, 52px);
+        line-height: 1.05;
+      }
+      p { max-width: 48ch; color: #e9f1f7; font-size: 19px; line-height: 1.55; }
+      a {
+        display: inline-block;
+        margin-top: 28px;
+        padding: 14px 22px;
+        border-radius: 4px;
+        background: #126af3;
+        color: #fff;
+        text-decoration: none;
+        font-size: 15px;
+      }
+      a:hover { background: #11497b; }
+      a:focus-visible { outline: 3px solid #47a6ff; outline-offset: 4px; }
+      svg { width: 42%; }
+      @media (max-width: 720px) {
+        main { flex-direction: column; align-items: start; }
+        svg { width: min(100%, 360px); align-self: center; }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="wrap"><strong>GRUNDFOS</strong><span>Data strategy</span></div>
+    </header>
+    <main class="wrap">
+      <div>
+        <div class="label">403 Forbidden · The Thread to Knowledge</div>
+        <h1>Connect to the VPN</h1>
+        <p>Use the <strong>Managed-Bjerringbro VPN</strong> to access this site.
+          Once connected, reload this page or return home.</p>
+        <a href="/">Return home</a>
+      </div>
+      <svg viewBox="0 0 440 240" fill="none" aria-hidden="true">
+        <g stroke="#47a6ff" stroke-width="2">
+          <path d="M12 120H428"/>
+          <path d="M44 54H98C156 54 140 120 200 120H240C300 120 284 186 342 186H396"/>
+          <path d="M44 186H98C156 186 140 120 200 120H240C300 120 284 54 342 54H396"/>
+          <g fill="#092844">
+            <circle cx="44" cy="54" r="6"/>
+            <circle cx="44" cy="186" r="6"/>
+            <circle cx="396" cy="54" r="6"/>
+            <circle cx="396" cy="186" r="6"/>
+            <circle cx="220" cy="120" r="86"/>
+          </g>
+        </g>
+        <circle cx="220" cy="120" r="68" fill="#11497b"/>
+        <path d="M198 110V96a22 22 0 0 1 44 0v14" stroke="#fff" stroke-width="7"/>
+        <rect x="185" y="105" width="70" height="56" rx="7" fill="#47a6ff"/>
+        <path d="M220 130v12" stroke="#092844" stroke-width="7" stroke-linecap="round"/>
+        <circle cx="220" cy="128" r="7" fill="#092844"/>
+      </svg>
+    </main>
+  </body>
+</html>

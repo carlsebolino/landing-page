@@ -103,7 +103,16 @@ def test_pinned_checkout(monkeypatch: pytest.MonkeyPatch) -> None:
         git("config", "user.name", "Build fixture")
         git("config", "user.email", "fixture@example.invalid")
         Path(".gitignore").write_text("ignored.*\n__pycache__/\n")
-        for name in package.REQUIRED:
+        for name in (
+            "main.py",
+            "config.py",
+            "app/__init__.py",
+            "app/main/routes.py",
+            "app/templates/base.html",
+            "app/static/css/site.css",
+            "app/static/assets/images/logo.png",
+            "app/static/assets/video/intro.mp4",
+        ):
             path = Path(name)
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(b"fixture\n")
@@ -133,13 +142,12 @@ def test_pinned_checkout(monkeypatch: pytest.MonkeyPatch) -> None:
         with pytest.raises(SystemExit):
             ci.check_checkout(sha)
         Path("main.py").write_bytes(b"fixture\n")
-        # A clean commit cannot excuse a missing asset.
-        git("rm", "-q", "app/static/css/site.css")
+        # A reviewed asset rename needs no packaging changes.
+        git("mv", "app/static/css/site.css", "app/static/css/theme.css")
         tree = git("write-tree").decode().strip()
-        missing = git("commit-tree", tree, "-m", "missing").decode().strip()
-        git("update-ref", "HEAD", missing)
-        with pytest.raises(SystemExit, match="Missing required"):
-            ci.check_checkout(missing)
+        renamed = git("commit-tree", tree, "-m", "rename").decode().strip()
+        git("update-ref", "HEAD", renamed)
+        ci.check_checkout(renamed)
 
 
 @pytest.fixture

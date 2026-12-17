@@ -12,39 +12,13 @@ import tempfile
 from html.parser import HTMLParser
 from http.client import HTTPConnection
 from pathlib import Path, PurePosixPath
+from urllib.parse import quote
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from scripts import artifact, git_checks, locks
 
 PACKAGES = Path(".python_packages/lib/site-packages")
 MARKER = "build-id.txt"
-REQUIRED = {
-    "main.py",
-    "config.py",
-    "app/__init__.py",
-    "app/main/__init__.py",
-    "app/main/content.py",
-    "app/main/routes.py",
-    "app/templates/base.html",
-    "app/templates/home.html",
-    "app/templates/story.html",
-    "app/templates/voices.html",
-    "app/templates/progress.html",
-    "app/templates/contribute.html",
-    "app/templates/_missing_video.html",
-    "app/static/js/site.js",
-    "app/templates/_navigation.html",
-    "app/templates/_vision_video.html",
-    "app/static/css/site.css",
-    "app/static/assets/fonts/1197aa7386f769dd5d65cde60d2d165c.woff2",
-    "app/static/assets/fonts/58483fa866a835a58217263d2c52f290.woff2",
-    "app/static/assets/fonts/5dfac36e81cfed0aeea083ebc00c0333.woff2",
-    "app/static/assets/fonts/cf219d2999db756e1013be51cf666643.woff2",
-    "app/static/assets/images/21fdcc40cb6fbae2e1373f9d412e1264.png",
-    "app/static/assets/images/4d10165597fe72e8b18aa32992a7cf17.jpg",
-    "app/static/assets/images/a33530ea165c1c00fb0c5717b8c69318.jpg",
-    "app/static/assets/video/f007c1f4446717e2f16b8ea8d0a77ad7.mp4",
-}
 
 
 def regular_file(root: Path, name: str) -> Path:
@@ -56,17 +30,6 @@ def regular_file(root: Path, name: str) -> Path:
     if not path.is_file():
         raise SystemExit(f"Missing regular package input: {name}")
     return path
-
-
-def python_source(name: str) -> bool:
-    path = PurePosixPath(name)
-    excluded = {"static", "templates", "__pycache__", "_runtime", "docs", "screenshots"}
-    return (
-        path.parts[0] == "app"
-        and path.suffix == ".py"
-        and path.stem.isidentifier()
-        and all(p.isidentifier() and p not in excluded for p in path.parts[1:-1])
-    )
 
 
 def application_files(root: Path) -> dict[str, Path]:
@@ -89,11 +52,19 @@ def application_files(root: Path) -> dict[str, Path]:
         name = raw.decode()
         if mode not in {b"100644", b"100755"} or stage != b"0":
             raise SystemExit(f"Expected a regular tracked file: {name}")
-        if name not in REQUIRED and not python_source(name):
-            raise SystemExit(f"Unexpected application input: {name}")
+        path = PurePosixPath(name)
+        if (
+            any(part.startswith(".") for part in path.parts)
+            or "__pycache__" in path.parts
+            or path.suffix in {".pyc", ".pyo"}
+            or "\\" in name
+            or ":" in name
+        ):
+            raise SystemExit(f"Unsafe application input: {name}")
         files[name] = regular_file(root, name)
-    if missing := REQUIRED - files.keys():
-        raise SystemExit(f"Missing required application input: {min(missing)}")
+    for entrypoint in ("main.py", "config.py", "app/__init__.py"):
+        if entrypoint not in files:
+            raise SystemExit(f"Missing startup file: {entrypoint}")
     if git("diff", "--name-only", "-z"):
         raise SystemExit("Application inputs differ from the index.")
     return files
@@ -189,16 +160,16 @@ def probe(client: HTTPConnection, build_id: str) -> None:
 
 def check_static(client: HTTPConnection, site: Path) -> None:
     """Check delivery from the extracted package, including a bounded video seek."""
-    for name in sorted(REQUIRED):
-        if not name.startswith("app/static/"):
+    for path in sorted((site / "app/static").rglob("*")):
+        if not path.is_file():
             continue
-        path = site / name
-        video = path.suffix == ".mp4"
+        name = path.relative_to(site / "app").as_posix()
+        size = path.stat().st_size
+        video = path.suffix.lower() == ".mp4" and size >= 32
         headers = {"Range": "bytes=0-31"} if video else {}
         try:
-            client.request("GET", name.removeprefix("app"), headers=headers)
+            client.request("GET", "/" + quote(name), headers=headers)
             response = client.getresponse()
-            size = path.stat().st_size
             if video and response.getheader("Content-Range") != f"bytes 0-31/{size}":
                 raise ValueError("Unexpected video range")
             with path.open("rb") as source:
