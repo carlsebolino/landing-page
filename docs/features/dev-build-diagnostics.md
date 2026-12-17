@@ -15,6 +15,12 @@ exactly one PR for the build commit. If you see `Merge query failed (HTTP 201).`
 check whether the run used an older revision of `scripts/dev_build.py`.
 The separate PR details and policy requests still require HTTP 200.
 
+If authorization passed, open the assembly task. Its diagnostic identifies
+quality checks, ZIP creation, scanning and inventory, startup probes or
+manifest generation. Use the first failed check to reproduce the issue
+locally. A later deployment failure belongs in the
+[release diagnostics guide](release-diagnostics.md).
+
 ## What can go wrong
 
 | Example message | What to check |
@@ -40,5 +46,6 @@ must verify the hosted result separately.
 ## Where to change it
 
 See [Dev Build verification](../../scripts/dev_build.py), the
+[diagnostic formatter](../../scripts/diagnostics.py), the
 [shared Azure lookup](../../scripts/validate_main_pr.py) and the
 [pipeline definition](../../pipelines/dev.yml).

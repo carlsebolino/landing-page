@@ -71,6 +71,13 @@ Retain `staging-smoke/staging-smoke.json` with the source, tree, run IDs,
 manifest and ZIP digests, slot pair digest, observed staging build, production
 IDs and result. A failed or partial run cannot qualify.
 
+For a failure, read the first failed task and the
+[release diagnostic](../features/release-diagnostics.md). The staging script
+opens its report before validation. If an earlier task fails before any report
+exists, the publication step skips it. A successful job still requires its
+artifact. Confirm both live IDs and resolve any pending deployment before
+queuing a new staging run. Never use a failed report for promotion.
+
 ### Gate and revalidate the promotion (8E and 8F)
 
 Open a fresh dev → main PR. Require the latest successful staging evidence and

@@ -774,7 +774,12 @@ def test_pipelines_pin_download_and_protected_swap() -> None:
         assert "target" not in deploy["inputs"] and "target" not in deploy.get(
             "env", {}
         )
-        assert steps[-1]["condition"] == "succeededOrFailed()"
+        assert steps[-1]["template"] == "publish.yml"
+        artifact = "staging-smoke" if env == "staging" else "swap-outcome"
+        assert steps[-1]["parameters"] == {
+            "artifact": artifact,
+            "path": artifact + ".json",
+        }
         if env == "production":
             assert deploy["target"]["settableVariables"] == "none"
             assert "eq(dependencies.Validate.result, 'Succeeded')" in stage["condition"]
@@ -795,10 +800,18 @@ def test_pipelines_pin_download_and_protected_swap() -> None:
             script = deploy["inputs"]["inlineScript"]
             assert "set -euo pipefail" in script
             assert "python -B -m scripts.release stage 2>&1 |" in script
-            assert (
-                "sed -nE '/^(staging|production) verified for build [0-9]+$/p'"
-                in script
-            )
+            assert "/^(staging|production) verified for build [0-9]+$/p" in script
+            assert "/^Release blocked - " in script
+            assert "Staging failed." not in script
+    publish = pipeline("publish")["steps"]
+    assert isinstance(publish, list)
+    guard, task = publish
+    assert guard["condition"] == "failed()" and guard["name"] == "reportCheck"
+    assert "variable=available;isOutput=true" in guard["bash"]
+    assert task["task"] == "PublishPipelineArtifact@1"
+    assert task["condition"] == (
+        "or(succeeded(), and(failed(), eq(variables['reportCheck.available'], 'true')))"
+    )
 
 
 @pytest.mark.parametrize(
@@ -1525,3 +1538,149 @@ def test_observe_baseline(build: str, candidate: tuple[Path, Pin]) -> None:
         else:
             with pytest.raises(ValueError):
                 slots.production_build()
+
+
+@pytest.mark.parametrize(
+    ("fault", "expected"),
+    [
+        ("missing", "Staging run identity failed (missing STAGING_ENVIRONMENT_ID)"),
+        ("environment", "ENVIRONMENT_ID does not match a valid STAGING_ENVIRONMENT_ID"),
+        ("retry", "Unexpected SYSTEM_JOBATTEMPT"),
+        ("build", "Invalid BUILD_BUILDID"),
+        ("commit", "Invalid BUILD_SOURCEVERSION"),
+        ("checkout", "Release checkout failed"),
+        ("manifest", "Dev candidate manifest.json failed"),
+        ("host", "STAGING_HOST validation failed"),
+        ("same", "Candidate already in production"),
+        ("http", "Production /healthz baseline failed (healthz HTTP 403)"),
+        (
+            "json",
+            "Production /healthz baseline failed (invalid response encoding or JSON)",
+        ),
+        ("cache", "healthz requires Cache-Control no-store"),
+        ("lookup", "Dev build lookup failed (HTTP 401)"),
+        ("ttl", "Dev candidate verification failed (Expired or future evidence)"),
+        ("zip", "Staging ZIP deployment failed (command exited with code 7)"),
+        ("log", "Staging deployment log failed"),
+        ("probe", "Staging Home and health failed"),
+        ("recheck", "Production Home and health after deployment failed"),
+        ("double", "Production Home and health after deployment failed"),
+    ],
+)
+def test_stage_failure_diagnostics(pair: Pair, fault: str, expected: str) -> None:
+    private = "private-url\n##vso[task.setvariable variable=unsafe]secret"
+
+    def probe(slot: str, expected: str) -> None:
+        if slot == "staging" and fault in {"probe", "double"}:
+            raise ValueError(private)
+        if slot == "production" and pair.writes and fault in {"recheck", "double"}:
+            raise TimeoutError(private)
+        pair.probe(slot, expected)
+
+    overrides = {
+        "environment": {"ENVIRONMENT_ID": private},
+        "retry": {"SYSTEM_JOBATTEMPT": "2"},
+        "build": {"BUILD_BUILDID": private},
+        "commit": {"BUILD_SOURCEVERSION": private},
+        "host": {"STAGING_HOST": private},
+        "ttl": {"EVIDENCE_TTL_SECONDS": "0"},
+    }
+    with (
+        patch.dict(os.environ, release_env() | overrides.get(fault, {})),
+        patch.object(sys, "argv", ["release", "stage"]),
+        patch.object(dev_build, "check_checkout") as checkout,
+        patch.object(git_checks, "git", return_value=RUN.tree.encode()),
+        patch.object(slots, "HTTPSConnection") as connect,
+        patch.object(slots, "azure", side_effect=pair.azure) as azure,
+        patch.object(slots, "probe", side_effect=probe),
+        patch.object(validate_main_pr, "lookup", side_effect=lookup) as query,
+        pytest.raises(SystemExit) as error,
+    ):
+        response = connect.return_value.getresponse.return_value
+        response.status = 403 if fault == "http" else 200
+        response.headers.get_content_type.return_value = "application/json"
+        response.getheader.return_value = private if fault == "cache" else "no-store"
+        response.read.return_value = {
+            "same": b'{"build":"701"}',
+            "json": private.encode(),
+        }.get(fault, b'{"build":"700"}')
+        if fault == "missing":
+            del os.environ["STAGING_ENVIRONMENT_ID"]
+        if fault == "manifest":
+            (pair.folder / "manifest.json").unlink()
+        checkout.side_effect = SystemExit(private) if fault == "checkout" else None
+        query.side_effect = (
+            validate_main_pr.LookupStatusError(401) if fault == "lookup" else lookup
+        )
+        azure.side_effect = {
+            "zip": subprocess.CalledProcessError(7, private),
+            "log": ["deployment-801", [private]],
+        }.get(fault, pair.azure)
+        release.main()
+    message = str(error.value)
+    raw = (pair.folder.parent / "staging-smoke.json").read_text()
+    report = json.loads(raw)
+    assert report["result"] == "failed"
+    assert message == "Release blocked - " + report["failure"]
+    assert expected in message
+    assert all(
+        word not in message + raw for word in ("private", "##vso", "fixture", "secret")
+    )
+    with (
+        patch.object(release, "read_report", return_value=report),
+        pytest.raises(ValueError, match="Staging report did not pass"),
+    ):
+        release.staged(pair.folder.parent)
+    if fault == "double":
+        assert "Staging Home and health" in report["deploymentFailure"]
+    if fault not in {"zip", "log", "probe", "recheck", "double"}:
+        azure.assert_not_called()
+
+
+def test_release_shell_diagnostics(candidate: tuple[Path, Pin]) -> None:
+    tmp_path = candidate[0].parent
+    git = shutil.which("git")
+    assert git
+    bash = (
+        str(Path(git).parents[1] / "bin/bash.exe") if os.name == "nt" else "/bin/bash"
+    )
+    if not Path(bash).exists():
+        pytest.skip("Requires Bash or Git for Windows")
+
+    def shell(script: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(  # noqa: S603
+            [bash, "--noprofile", "--norc", "-c", script],
+            cwd=tmp_path,
+            check=False,
+            capture_output=True,
+            text=True,
+            env={**os.environ, "REPORT": "staging-smoke.json"},
+        )
+
+    pipelines = locks.ROOT / "pipelines"
+    stage = yaml.safe_load((pipelines / "staging.yml").read_text())["stages"][0]
+    steps = stage["jobs"][1]["strategy"]["runOnce"]["deploy"]["steps"]
+    script = steps[-2]["inputs"]["inlineScript"]
+    result = shell(
+        """python() {
+        echo 'production verified for build 700'
+        echo '##vso[task.setvariable variable=unsafe]private'
+        echo 'Release blocked - ##vso[task.setvariable variable=unsafe]private'
+        echo 'Traceback private' >&2
+        echo 'Release blocked - Production /healthz baseline failed (healthz HTTP 403).' >&2
+        return 7
+    }
+    """
+        + script
+    )
+    assert result.returncode == 7, result.stderr
+    assert result.stdout.splitlines() == [
+        "production verified for build 700",
+        "Release blocked - Production /healthz baseline failed (healthz HTTP 403).",
+    ]
+    assert not result.stderr
+    guard = yaml.safe_load((pipelines / "publish.yml").read_text())["steps"][0]["bash"]
+    absent = shell(guard)
+    assert absent.returncode == 0 and "No report" in absent.stdout
+    (tmp_path / "staging-smoke.json").write_text('{"result":"failed"}')
+    assert "variable=available;isOutput=true]true" in shell(guard).stdout

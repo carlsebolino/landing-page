@@ -40,11 +40,10 @@ stages:
             target:
               commands: restricted
               settableVariables: none
-          - task: PublishPipelineArtifact@1
-            condition: succeededOrFailed()
-            inputs:
-              targetPath: $(Agent.TempDirectory)/main-results
+          - template: publish.yml
+            parameters:
               artifact: main-validation
+              path: main-results
 
   - stage: Production
     dependsOn: Validate
@@ -88,9 +87,7 @@ stages:
                   target:
                     commands: restricted
                     settableVariables: none
-                - task: PublishPipelineArtifact@1
-                  displayName: Publish redacted swap observations
-                  condition: succeededOrFailed()
-                  inputs:
-                    targetPath: $(Agent.TempDirectory)/swap-outcome.json
+                - template: publish.yml
+                  parameters:
                     artifact: swap-outcome
+                    path: swap-outcome.json
