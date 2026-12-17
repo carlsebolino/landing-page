@@ -5,36 +5,25 @@ hostnames, response bodies or command arguments.
 
 ## How to use it
 
-In **TTK Staging**, open **StageDev** and the first failed task. In
-**Deploy the pinned ZIP and probe both slots**, look for a line like this.
-
-```text
-Release blocked - Production /healthz baseline failed (healthz HTTP 403).
-```
-
-Record the sanitized line, source commit, staging run ID and numeric Dev build
-ID. Check the `failure` field in `staging-smoke/staging-smoke.json` when available.
-If deployment and the production recheck both fail, `deploymentFailure` preserves
-the earlier error. A failure before the script starts can leave no report.
-Inspect checkout, artifact download and Azure sign-in in that order.
+Check the first failed task. In **StageDev → Verify the Dev build and deploy
+to staging**, look for a message such as
+`Release blocked - Dev completion trigger failed (Dev and staging must use the same commit).`
+Retain the run link and safe error message. A failure before Python starts
+can leave no report. A deployment report alone cannot prove manual acceptance.
 
 ## What can go wrong
 
-| Diagnostic | Next check |
+| Symptom | What to check |
 | --- | --- |
-| Staging run identity | Compare the named variable with the [definition and environment IDs](../operations/azure-pipelines.md). Queue a new manual run on protected dev. Job or stage retries fail the first-attempt check. |
-| Release checkout or Dev candidate manifest.json | Confirm the checkout matches the Dev build and the downloaded `dev-candidate` contains the manifest. |
-| Slot configuration or host validation | Require distinct bare DNS names and the approved app and resource group. |
-| Production /healthz baseline | Check access from the hosted agent, HTTP 200, JSON, `Cache-Control: no-store` and a numeric build string distinct from the candidate. Keep access restrictions enabled. |
-| Dev build lookup or Dev candidate verification | Check read permissions, successful run, exact source commit, manifest age and ZIP integrity. After a new merge, use the new Dev build ID. |
-| Staging ZIP deployment or deployment log | Check the staging connection and the private deployment history. Establish what completed before another deployment. |
-| Home and health | Verify Home HTML and the build marker on each slot. Production must retain its previous ID. |
-
-For a main PR or promotion, check the latest successful staging report,
-the two producing runs, source tree and ZIP. A mismatch blocks promotion.
-For an uncertain swap or failed post-swap probe, pause both writers and follow
-[recovery](../operations/release-runbook.md#rehearse-recovery-9a).
-Never retry a swap blindly.
+| No automatic staging run | Confirm Dev succeeded on protected dev. Verify the exact resource source name and folder, default branch YAML and pipeline authorization. Never select a run manually. |
+| Run identity or trigger mismatch | Check the named variable, definition and source commit. Only the triggering build qualifies. Job retries are blocked. |
+| Invalid STAGING_HOST or PRODUCTION_HOST | In both deployment groups use distinct bare DNS names without `https://`, slashes, paths, ports or spaces. |
+| Missing manifest or expired evidence | Check artifact retention, build read rights and evidence lifetime. Use a fresh reviewed Dev build after expiry. |
+| Staging ZIP deployment or log failure | Have the administrator inspect deployment endpoint access, service connection scope and private logs. Verify the actual slot state before another write. |
+| Waiting for review or browser 403 | Connect to the company VPN and follow the [review prompts](vpn-release-checks.md). Reject if either page stays inaccessible. Keep network restrictions enabled. |
+| Staging VPN review failed | Check the successful run’s timeline, job token read rights and the single successful first attempt of CheckStaging. Old manual runs cannot qualify. |
+| Reviewed build differs | Stop. Compare the validation output, downloaded staging report and approved run. Never override the ID. |
+| Uncertain swap or failed final check | Freeze both writers and follow [recovery](../operations/release-runbook.md#rehearse-recovery-9a). Rejection cannot reverse a swap. |
 
 ## How to verify it
 

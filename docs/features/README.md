@@ -12,6 +12,7 @@ this index and from the guide where a reader would look for it.
 - [HTTP errors and the standalone VPN notice](http-errors.md)
 - [Adding files to the deployment ZIP](package-inputs.md)
 - [Jinja formatting in VS Code and the terminal](jinja-formatting.md)
+- [Approve a release and check both websites on the VPN](vpn-release-checks.md)
 - [Basic Azure deployment](azure-deployment.md)
 - [Diagnose Dev Build authorization failures](dev-build-diagnostics.md)
 - [Diagnose staging and promotion failures](release-diagnostics.md)

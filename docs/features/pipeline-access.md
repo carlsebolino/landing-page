@@ -1,7 +1,10 @@
 # Review pipeline access for ttk_contributor
 
 Azure DevOps administrators use this offline review before enabling releases.
-Contributors can view builds and queue **TTK Staging** once protected.
+Contributors can view builds. The existing queue permission for staging does
+not authorize a manual deployment. Only the Dev completion trigger qualifies.
+Verify the project-scoped `ttk_contributor` group can act on the
+[VPN checks](vpn-release-checks.md) in both pipelines.
 Keep the explicit deployment approvals separate. Only a member of
 `TTK_Maintainers` can satisfy the PR vote, including on their own PR.
 Neither role grants permission to edit pipelines or administer checks.

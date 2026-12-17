@@ -157,7 +157,7 @@ def confirm_build(run: Run, *, staging_run: str | None = None) -> None:
         number, definition, reason = (
             staging_run,
             os.environ["STAGING_DEFINITION_ID"],
-            "manual",
+            "resourceTrigger",
         )
         if number == run.run or definition == run.definition:
             raise CheckFailure("Staging must be independent of dev CI")
@@ -180,12 +180,15 @@ def confirm_build(run: Run, *, staging_run: str | None = None) -> None:
         and build["definition"]["id"] == int(definition)
         and build["status"] == "completed"
         and build["result"] == "succeeded"
-        and build["reason"] == reason
         and build["sourceBranch"] == "refs/heads/dev"
         and not build.get("deleted")
     ):
         raise CheckFailure(
             "Expected a successful run for the approved dev branch and pipeline"
         )
+    if build["reason"] != reason:
+        if staging_run is not None:
+            raise CheckFailure("Staging must start automatically from TTK Dev build")
+        raise CheckFailure("Dev build must start automatically after merge into dev")
     if build["sourceVersion"] != run.commit:
         raise CheckFailure("Run source commit differs from the expected dev commit")

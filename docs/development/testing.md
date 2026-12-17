@@ -88,7 +88,7 @@ for the order of checks and how to investigate each one.
 | [test_dev_build.py](../../tests/test_dev_build.py) | Checks the pinned checkout and completed PR evidence, including the blocking policy and maintainer credit for all votes. Stops publication after failed checks, a failed scan or startup, or a changed package. |
 | [test_slot_preparation.py](../../tests/test_slot_preparation.py) | Reads the slot guide’s example and checks host names, runtime, traffic, job isolation, permissions, probes and pipeline connections. |
 | [test_production_checks.py](../../tests/test_production_checks.py) | Reads the runbook’s access review. Rejects excessive queue or edit rights, disabled member self-approval, mismatched groups across staging and production, missing locks and invalid time limits. |
-| [test_release.py](../../tests/test_release.py) | Checks redacted failure messages, the Bash filter and publication guard, hosted staging reports, exact producer IDs, promotion of the same ZIP, live slot replacement and swap outcomes. Separate journal fixtures cover the inactive coordinator. |
+| [test_release.py](../../tests/test_release.py) | Checks redacted failure messages, the Bash filter and publication guard, automatic staging triggers, VPN decision records, exact producer IDs, promotion of the same ZIP and uncertain swaps. Separate journal fixtures cover the inactive coordinator. |
 
 ## What still needs a separate check
 

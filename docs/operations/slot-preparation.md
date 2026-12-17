@@ -29,7 +29,7 @@ can read content or an authorized probe reaches a login screen.
    Linux plan support [deployment slots](https://learn.microsoft.com/en-us/azure/app-service/deploy-staging-slots).
    In **Deployment slots**, create `staging` without cloning production settings.
    Keep traffic at 0% and restrict direct staging access to authorized testers
-   and the probe host. Require HTTPS on both slots.
+   on the VPN. Require HTTPS on both slots.
 2. Verify each hostname against its own resource and TLS certificate. Pin
    `APP_RESOURCE_GROUP`, `APP_SERVICE_NAME`, `STAGING_HOST` and `PRODUCTION_HOST`
    outside the checkout and deny queue-time overrides. Store lowercase DNS
@@ -48,7 +48,7 @@ can read content or an authorized probe reaches a login screen.
 | Swap | No auto-swap target or external automatic promotion. Linux App Service does not support auto swap. Keep the manual approval path. |
 | Jobs | Mark `WEBJOBS_STOPPED=1` and `WEBJOBS_DISABLE_SCHEDULE=1` as deployment slot settings on both slots. This app has no workers. Check external triggers, cron, startup code, queues and outbound messaging separately. |
 | Data and secrets | No database, storage credentials, connection strings, seeders, migrations or production grants. Inspect app settings and any mounted files as well. |
-| Authentication | Flask currently has no login. Preserve platform access restrictions. If authentication is enabled, separate registrations, audiences and callback URLs per host. Require read-only authenticated probes before enabling the pipeline. Never disable authentication for a probe. |
+| Authentication | Flask currently has no login. Preserve platform access restrictions. If authentication is enabled, separate registrations, audiences and callback URLs per host. Verify authorized browser access on the VPN before enabling the pipeline. Never disable authentication for a probe. |
 
 Microsoft describes [Python deployment builds](https://learn.microsoft.com/en-us/azure/app-service/configure-language-python)
 and excludes Python from [mounted ZIP execution](https://learn.microsoft.com/en-us/azure/app-service/deploy-run-package).

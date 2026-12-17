@@ -17,7 +17,7 @@ from scripts import (
     validate_main_pr,
 )
 from scripts.diagnostics import CheckFailure, VerificationError, diagnose
-from scripts.reservation import Pin, Record
+from scripts.reservation import Pin
 from scripts.slot_preparation import unique_fields
 
 MAIN = "refs/heads/main"
@@ -31,7 +31,7 @@ def context(staging: bool, deployment: bool) -> None:
         "SYSTEM_TEAMPROJECTID": env["VALIDATOR_PROJECT_ID"],
         "BUILD_REPOSITORY_PROVIDER": "TfsGit",
         "BUILD_SOURCEBRANCH": dev_build.DEV if staging else MAIN,
-        "BUILD_REASON": "Manual" if staging else "IndividualCI",
+        "BUILD_REASON": "ResourceTrigger" if staging else "IndividualCI",
         "SYSTEM_DEFINITIONID": env[key],
         "SYSTEM_STAGEATTEMPT": "1",
         "SYSTEM_JOBATTEMPT": "1",
@@ -144,11 +144,9 @@ def stage(folder: Path) -> None:
                 stage_candidate(folder, checks)
         except VerificationError as error:
             checks["failure"] = str(error)
-            if checks.get("deploymentFailure") == checks["failure"]:
-                del checks["deploymentFailure"]
             raise
         else:
-            checks["result"] = "passed"
+            checks["result"] = "deployed"
         finally:
             json.dump(checks, stream, sort_keys=True)
 
@@ -157,6 +155,15 @@ def stage_candidate(folder: Path, checks: dict[str, str]) -> None:
     env = os.environ
     with diagnose("Staging run identity"):
         context(True, True)
+    with diagnose("Dev completion trigger"):
+        if env["TRIGGER_ALIAS"] != "devBuild" or env["TRIGGER_BRANCH"] != dev_build.DEV:
+            raise CheckFailure("Expected TTK Dev build on protected dev")
+        if env["TRIGGER_DEFINITION"] != env["DEV_DEFINITION_ID"]:
+            raise CheckFailure("Check the pipeline source and DEV_DEFINITION_ID")
+        if env["TRIGGER_COMMIT"] != env["BUILD_SOURCEVERSION"]:
+            raise CheckFailure("Dev and staging must use the same commit")
+        if env["TRIGGER_RUN"] != env["DEV_RUN"]:
+            raise CheckFailure("Downloaded run differs from the triggering Dev build")
     with diagnose("Dev candidate identity"):
         tree = git_checks.git("rev-parse", "HEAD^{tree}").decode().strip()
         run = provenance.Run.configured(
@@ -171,10 +178,6 @@ def stage_candidate(folder: Path, checks: dict[str, str]) -> None:
         pin = Pin(run, provenance.sha(folder / provenance.MANIFEST))
     with diagnose("Slot configuration"):
         pair = slots.pair_identity()
-    with diagnose("Production /healthz baseline"):
-        previous = slots.production_build()
-        if run.run == previous:
-            raise CheckFailure("Candidate already in production")
     checks.update(
         source=run.commit,
         tree=tree,
@@ -183,23 +186,9 @@ def stage_candidate(folder: Path, checks: dict[str, str]) -> None:
         manifestSha256=pin.manifest,
         pair=pair,
     )
-    with diagnose("Production Home and health before deployment"):
-        slots.probe("production", previous)
-        checks["productionBefore"] = previous
     checks["zipSha256"] = slots.verify(folder, pin)
-    try:
-        slots.deploy(folder / "release.zip")
-        checks["deploymentLog"] = "passed"
-        with diagnose("Staging Home and health"):
-            slots.probe("staging", run.run)
-            checks.update(stagingBuild=run.run, rootAndHealth="passed")
-    except VerificationError as error:
-        checks["deploymentFailure"] = str(error)
-        raise
-    finally:
-        with diagnose("Production Home and health after deployment"):
-            slots.probe("production", previous)
-            checks["productionAfter"] = previous
+    slots.deploy(folder / "release.zip")
+    checks.update(deploymentLog="passed", verification="CheckStaging")
 
 
 def read_report(root: Path) -> dict[str, str]:
@@ -214,16 +203,14 @@ def read_report(root: Path) -> dict[str, str]:
 
 def staged(root: Path) -> tuple[Pin, dict[str, str]]:
     data = read_report(root)
-    if data.get("result") != "passed":
-        raise CheckFailure("Staging report did not pass")
+    if data.get("result") != "deployed" or data.get("deploymentLog") != "passed":
+        raise CheckFailure("Staging deployment did not complete successfully")
+    if data.get("verification") != "CheckStaging":
+        raise CheckFailure("Expected a staging report with a VPN review step")
     run = provenance.Run.configured(data["devRun"], data["source"], data["tree"])
     pin = Pin(run, data["manifestSha256"])
     if not (
         re.fullmatch("[1-9][0-9]*", data["stagingRun"])
-        and data["rootAndHealth"] == data["deploymentLog"] == "passed"
-        and data["stagingBuild"] == run.run
-        and data["productionBefore"] == data["productionAfter"] != run.run
-        and re.fullmatch("[1-9][0-9]*", data["productionBefore"])
         and all(
             re.fullmatch("[a-f0-9]{64}", data[key])
             for key in ("zipSha256", "manifestSha256", "pair")
@@ -246,6 +233,41 @@ def parents(pin: Pin) -> str:
     return refs[0]
 
 
+def confirm_review(run: provenance.Run, staging_run: str) -> None:
+    """Only Azure's completed manual task can attest to the VPN checks."""
+    env = os.environ
+    timeline = validate_main_pr.lookup(
+        f"/{env['VALIDATOR_ORGANIZATION']}/{run.project}/_apis/build/builds/"
+        f"{staging_run}/timeline?api-version=7.1",
+        env["SYSTEM_ACCESSTOKEN"],
+    )
+    if not isinstance(timeline, dict) or not isinstance(timeline.get("records"), list):
+        raise CheckFailure("Cannot read the staging timeline. Check build read access")
+    reviews = [
+        item
+        for item in timeline["records"]
+        if isinstance(item, dict)
+        and item.get("type") == "Task"
+        and item.get("name") == "CheckStaging"
+    ]
+    if len(reviews) != 1:
+        raise CheckFailure("Expected one CheckStaging decision on the staging run")
+    review = reviews[0]
+    task = review.get("task")
+    if not isinstance(task, dict) or task.get("name") != "ManualValidation":
+        raise CheckFailure("CheckStaging must be an Azure ManualValidation task")
+    if review.get("attempt") != 1:
+        raise CheckFailure("CheckStaging must have one attempt. Do not retry the job")
+    if review.get("state") != "completed":
+        raise CheckFailure(
+            "Wait for CheckStaging to finish before requesting promotion"
+        )
+    if review.get("result") != "succeeded":
+        raise CheckFailure(
+            "CheckStaging was rejected, skipped or expired. Stop promotion"
+        )
+
+
 def gate(root: Path) -> None:
     """The only PR step with a read-only Azure DevOps token."""
     env = os.environ
@@ -264,6 +286,8 @@ def gate(root: Path) -> None:
     target = parents(pin)
     with diagnose("Staging run lookup"):
         provenance.confirm_build(pin.run, staging_run=data["stagingRun"])
+    with diagnose("Staging VPN review"):
+        confirm_review(pin.run, data["stagingRun"])
     with diagnose("Dev build lookup"):
         provenance.confirm_build(pin.run)
     if pr_build:
@@ -297,7 +321,7 @@ def review_data(root: Path, pin: Pin, data: dict[str, str]) -> dict[str, object]
     return {
         **record,
         "stagingRun": data["stagingRun"],
-        "previousProduction": data["productionBefore"],
+        "verification": "CheckStaging",
         "reportSha256": provenance.sha(root / "smoke/staging-smoke.json"),
         "testsSha256": provenance.sha(results / "tests.xml"),
         "summarySha256": provenance.sha(results / "summary.md"),
@@ -307,38 +331,28 @@ def review_data(root: Path, pin: Pin, data: dict[str, str]) -> dict[str, object]
 def swap(folder: Path, pin: Pin, data: dict[str, str]) -> None:
     root = folder.parent
     review = root / "main-results/review.json"
-    if json.loads(review.read_bytes()) != review_data(root, pin, data):
+    approved = review_data(root, pin, data)
+    if json.loads(review.read_bytes()) != approved:
         raise CheckFailure("Staging changed after review")
-    previous = data["productionBefore"]
-    state = Record(
-        "approved",
-        0,
-        previous,
-        data["zipSha256"],
-        data["stagingRun"],
-        data["pair"],
-        merge=os.environ["BUILD_SOURCEVERSION"],
-        promotion=os.environ["BUILD_BUILDID"],
-        review=provenance.sha(review),
-    )
-    with promotion.outcome(root, pin, state) as report:
-        with diagnose("Production health before swap"):
-            slots.probe("production", previous)
-        report["productionBefore"] = previous
-        with diagnose("Staging health before swap"):
-            slots.probe("staging", pin.run.run)
-        report["stagingBefore"] = pin.run.run
-        report["result"] = "swap-uncertain"
-        with diagnose("Slot swap outcome uncertain - stop and reconcile both slots"):
-            slots.azure("deployment", "slot", "swap", "--target-slot", "production")
-        report["result"] = "production-health-failed"
-        with diagnose("Production health after swap"):
-            slots.probe("production", pin.run.run)
-        report["productionAfter"] = pin.run.run
-        report["result"] = "retained-health-failed"
-        with diagnose("Retained staging health after swap"):
-            slots.probe("staging", previous)
-        report["stagingAfter"] = previous
+    if os.environ["REVIEWED_BUILD"] != pin.run.run:
+        raise CheckFailure(
+            "The build shown for VPN review differs from the approved ZIP"
+        )
+    report = {
+        **approved,
+        "reviewSha256": provenance.sha(review),
+        "result": "swap-uncertain",
+    }
+    with (root / "swap-outcome.json").open("x", encoding="ascii") as stream:
+        try:
+            with diagnose(
+                "Slot swap outcome uncertain - stop and reconcile both slots"
+            ):
+                slots.azure("deployment", "slot", "swap", "--target-slot", "production")
+            report["result"] = "swap-command-completed"
+            report["nextCheck"] = "CheckProduction"
+        finally:
+            json.dump(report, stream, sort_keys=True)
 
 
 def run(action: str) -> None:
@@ -366,6 +380,9 @@ def run(action: str) -> None:
             review = review_data(root, pin, data)
             with (results / "review.json").open("x", encoding="ascii") as stream:
                 json.dump(review, stream, indent=2, sort_keys=True)
+        print(
+            f"##vso[task.setvariable variable=expectedBuild;isOutput=true]{pin.run.run}"
+        )
     elif action == "swap":
         with diagnose("Approved promotion review"):
             swap(folder, pin, data)

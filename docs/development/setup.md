@@ -25,7 +25,7 @@ revision and leave sign-off open.
 1. Run `git rev-parse HEAD` and `git status --short --untracked-files=all`.
    Match the full SHA to the review and require empty status. Check that
    `git ls-files .githooks pipelines scripts/check.py` lists both hooks,
-   the four definitions and four YAML templates and the check runner.
+   the four definitions and five YAML templates and the check runner.
 2. Follow [PowerShell setup](#optional-powershell-setup-and-launch) or
    [Linux setup](#linux-setup). Expect matching installed pins and a clean
    `pip check`. Use the new environment's Python for the remaining commands.

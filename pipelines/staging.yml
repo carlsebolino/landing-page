@@ -1,24 +1,27 @@
 trigger: none
 pr: none
 
-parameters:
-  - name: devRun
-    displayName: Successful TTK Dev build ID for this dev commit
-    type: number
-    default: 0
+resources:
+  pipelines:
+    - pipeline: devBuild
+      source: TTK Dev build
+      trigger:
+        branches:
+          include:
+            - refs/heads/dev
 
 variables:
   - group: TTK-Shared
   - group: TTK-Staging
   - name: DEV_RUN
-    value: ${{ parameters.devRun }}
+    value: $(resources.pipeline.devBuild.runID)
 
 pool:
   vmImage: ubuntu-24.04
 
 stages:
   - stage: Staging
-    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/dev'), eq(variables['Build.Reason'], 'Manual'), gt(${{ parameters.devRun }}, 0))
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/dev'), eq(variables['Build.Reason'], 'ResourceTrigger'), eq(variables['Resources.TriggeringAlias'], 'devBuild'))
     lockBehavior: sequential
     jobs:
       - template: slot-lock.yml
@@ -43,26 +46,39 @@ stages:
 
                 - template: download.yml
                 - task: AzureCLI@2
-                  displayName: Deploy the pinned ZIP and probe both slots
+                  displayName: Verify the Dev build and deploy to staging
                   inputs:
                     azureSubscription: InsightsEngineAzureServiceConnection
                     visibleAzLogin: false
                     scriptType: bash
                     scriptLocation: inlineScript
                     # The manual run form cannot load target.settableVariables here.
-                    # Allow only numeric probes and bounded diagnostic lines.
+                    # Forward only sanitized diagnostics.
                     inlineScript: |
                       set -euo pipefail
                       python -B -m scripts.release stage 2>&1 |
                         LC_ALL=C sed -nE '
-                          /^(staging|production) verified for build [0-9]+$/p
                           /^Release blocked - [A-Za-z0-9_ ,.()\/-]{1,240}$/p
                         '
                   target:
                     commands: restricted
                   env:
                     SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+                    TRIGGER_RUN: $(resources.pipeline.devBuild.runID)
+                    TRIGGER_DEFINITION: $(resources.pipeline.devBuild.pipelineID)
+                    TRIGGER_COMMIT: $(resources.pipeline.devBuild.sourceCommit)
+                    TRIGGER_BRANCH: $(resources.pipeline.devBuild.sourceBranch)
+                    TRIGGER_ALIAS: $(Resources.TriggeringAlias)
                 - template: publish.yml
                   parameters:
                     artifact: staging-smoke
                     path: staging-smoke.json
+
+      - template: verify-sites.yml
+        parameters:
+          job: CheckStaging
+          after: StageDev
+          instructions: |
+            Staging must show build $(DEV_RUN).
+            Production must still show the previous build you noted before deployment.
+            If either check fails, reject and tell the release owner. Do not promote.

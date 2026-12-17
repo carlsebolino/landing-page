@@ -11,8 +11,8 @@ Use the [quick guide](../features/azure-deployment.md) for the release sequence.
    Verify the exact Azure Repos revision and IDs. Reuse definitions where possible.
 2. Prepare an isolated slot-capable Linux App Service and `staging` slot using the
    [slot guide](slot-preparation.md). Disable auto-swap and remote builds. Confirm
-   the hosted agent can reach the approved HTTPS hosts and staging deployment
-   endpoint without weakening access controls. Prove extracted ZIP startup on
+   the hosted agent can deploy to staging and read deployment logs. Verify
+   authorized reviewers can open both sites on the VPN. Preserve access controls. Prove extracted ZIP startup on
    Python 3.12. No database or background job is required by this app.
 3. Restrict `InsightsEngineAzureServiceConnection` to TTK Staging on protected
    dev and `thread-production` to TTK Main promotion on protected main.
@@ -60,23 +60,19 @@ with `release.zip`, `runtime.cdx.json`, `tests.xml`, `summary.md` and
 `manifest.json`. SHA-256 checks bind those files and the Linux locks to the
 specific commit, tree and run. An incomplete or changed candidate must fail.
 
-### Deploy and probe staging (8C and 8D)
+### Deploy and review staging (8C and 8D)
 
-Run **TTK Staging** manually on `dev` at that commit and supply the successful
-dev build ID as `devRun`. Confirm the commit in the queue screen and approve
-the staging request. A different checkout fails. The job verifies the producing
-run and ZIP, probes production, deploys only to staging and checks deployment
-logs, Home and `/healthz`. Production must still serve the original ID.
-Retain `staging-smoke/staging-smoke.json` with the source, tree, run IDs,
-manifest and ZIP digests, slot pair digest, observed staging build, production
-IDs and result. A failed or partial run cannot qualify.
+The Dev completion trigger selects the exact run and commit. Follow the
+[VPN checklist](../features/vpn-release-checks.md). Record the prior production
+build in the release record before approving the staging deployment. Retain
+`staging-smoke/staging-smoke.json`. Its `deployed` result confirms only the
+verified candidate, ZIP deployment and log check. The separate CheckStaging
+decision and successful run are required for promotion. Reject any mismatch.
 
 For a failure, read the first failed task and the
-[release diagnostic](../features/release-diagnostics.md). The staging script
-opens its report before validation. If an earlier task fails before any report
-exists, the publication step skips it. A successful job still requires its
-artifact. Confirm both live IDs and resolve any pending deployment before
-queuing a new staging run. Never use a failed report for promotion.
+[release diagnostic](../features/release-diagnostics.md). A preflight failure
+can produce a failed report. The upload skips absent evidence after a failure.
+A successful job still requires its artifact. Do not queue staging by hand.
 
 ### Gate and revalidate the promotion (8E and 8F)
 
@@ -160,19 +156,20 @@ python -m scripts.production_checks review.json --definition 8 --environment 5 -
 
 #### Swap and verify (9D)
 
-After external approval, the production stage rechecks both producing runs,
-the completed PR, current staging report, candidate bytes and this run’s
-validation evidence. Under the shared lock it checks production and then
-live staging immediately before a single swap. A changed report, different
-staging ID or failed probe blocks the write. Afterward, production must serve
-the candidate and staging the retained version. Save `swap-outcome.json`.
-Keep the previous slot intact until the recovery window closes.
+After external approvals the BeforeSwap reviewer compares both sites against
+the approved build and the prior production record under the shared lock.
+Only Resume permits the job to recheck both producing runs, the staging
+decision, completed PR, report digest, reviewed build and ZIP before one swap.
+The reviewer is responsible for detecting site changes outside the pipeline.
+Keep other writers disabled. Save `swap-outcome.json` and the CheckProduction
+decision. A `swap-command-completed` result alone does not confirm health.
+Rejecting after a swap cannot reverse it. Keep the previous slot intact.
 
 ### Rehearse recovery (9A)
 
 - **Before a swap**, stop on any failed check. If staging was replaced,
-  restage the intended successful run at its exact dev commit, then obtain
-  fresh validation and approvals. A new report invalidates an older review.
+  resolve the discrepancy and start again with a reviewed change on dev.
+  Obtain fresh validation and approvals. A new report invalidates an older review.
   Post-merge jobs accept first-attempt CI only. If the run has ended, use
   a fresh reviewed promotion through dev. Never override the run ID or retry
   a rejected deployment job.

@@ -1,0 +1,30 @@
+parameters:
+  - name: job
+    type: string
+  - name: after
+    type: string
+  - name: instructions
+    type: string
+
+jobs:
+  - job: ${{ parameters.job }}
+    dependsOn: ${{ parameters.after }}
+    condition: and(succeeded(), eq(dependencies.${{ parameters.after }}.result, 'Succeeded'))
+    pool: server
+    timeoutInMinutes: 65
+    steps:
+      - task: ManualValidation@1
+        displayName: ${{ parameters.job }}
+        timeoutInMinutes: 60
+        inputs:
+          notifyUsers: '[$(System.TeamProject)]\ttk_contributor'
+          approvers: '[$(System.TeamProject)]\ttk_contributor'
+          allowApproversToApproveTheirOwnRuns: true
+          onTimeout: reject
+          instructions: |
+            Connect to the company VPN. Open both home pages and check that they load.
+            Staging: https://$(STAGING_HOST)/ and https://$(STAGING_HOST)/healthz
+            Production: https://$(PRODUCTION_HOST)/ and https://$(PRODUCTION_HOST)/healthz
+            Compare the number next to "build" on each health page.
+            ${{ parameters.instructions }}
+            Choose Resume only if every check passes. If anything is missing or unclear, choose Reject.

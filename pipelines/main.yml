@@ -36,10 +36,12 @@ stages:
               "$py" -m scripts.locks install dev
               "$py" -m scripts.secret_scan install
               "$py" -m scripts.release validate
+            name: review
             displayName: Check the two-parent merge and retest the existing dev ZIP
             target:
               commands: restricted
-              settableVariables: none
+              settableVariables:
+                - expectedBuild
           - template: publish.yml
             parameters:
               artifact: main-validation
@@ -47,12 +49,23 @@ stages:
 
   - stage: Production
     dependsOn: Validate
+    variables:
+      REVIEWED_BUILD: $[ stageDependencies.Validate.CheckMerge.outputs['review.expectedBuild'] ]
     condition: and(succeeded(), eq(dependencies.Validate.result, 'Succeeded'), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
     lockBehavior: sequential
     jobs:
       - template: slot-lock.yml
+      - template: verify-sites.yml
+        parameters:
+          job: BeforeSwap
+          after: LockSlots
+          instructions: |
+            You are about to make build $(REVIEWED_BUILD) live.
+            Staging must show that build. Production must show the previous, different build.
+            Note the previous number for the final check. Reject if anything changed.
       - deployment: Promote
-        dependsOn: LockSlots
+        dependsOn: BeforeSwap
+        condition: and(succeeded(), eq(dependencies.BeforeSwap.result, 'Succeeded'))
         environment: production
         strategy:
           runOnce:
@@ -78,12 +91,14 @@ stages:
                     artifactName: main-validation
                     targetPath: $(Agent.TempDirectory)/main-results
                 - task: AzureCLI@2
-                  displayName: Recheck the approved release, swap once and verify
+                  displayName: Recheck the approved release and swap once
                   inputs:
                     azureSubscription: thread-production
                     scriptType: bash
                     scriptLocation: inlineScript
                     inlineScript: python -B -m scripts.release swap
+                  env:
+                    REVIEWED_BUILD: $(REVIEWED_BUILD)
                   target:
                     commands: restricted
                     settableVariables: none
@@ -91,3 +106,13 @@ stages:
                   parameters:
                     artifact: swap-outcome
                     path: swap-outcome.json
+
+      - template: verify-sites.yml
+        parameters:
+          job: CheckProduction
+          after: Promote
+          instructions: |
+            The swap has already run. Production must show build $(REVIEWED_BUILD).
+            Staging must show the previous production number.
+            If either check fails, reject and alert the release owner immediately.
+            Rejection does not undo the swap. Do not run it again.

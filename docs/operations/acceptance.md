@@ -1,10 +1,42 @@
 # Release implementation and acceptance record
 
-**17 December 2026 · Local review only. Keep rollout disabled.**
+**18 December 2026 · Local review only. Keep rollout disabled.**
 Of the [25 acceptance criteria](#acceptance-criteria-in-original-order),
 8 are verified locally, 17 are unverified and 0 have a demonstrated failure.
 The outstanding scenarios are 1, 3, 8–15 and 17–23. An expected rejection
 counts as a passing test only when the unsafe action was actually blocked.
+
+## Automatic staging and VPN reviews on 18 December 2026
+
+Local Windows CPython 3.12.10 on `dev-frontend` at
+`bfc1e869a9879be1279e0fb31c937653e852d42d` with uncommitted changes to
+the hosted pipeline definitions, review template, scripts, tests and documentation.
+Run the following from the project root with `.\.venv\Scripts\python.exe`
+in place of `python`.
+
+- `python -m pytest -q tests/test_release.py --tb=short` exited 0 with 186
+  tests before adding the lost-response case. The follow-up
+  `python -m pytest -q tests/test_release.py -k "swap_blocks_replacement or real_merge or review or manual_job" --tb=short`
+  exited 0 with 30 tests.
+- `python scripts/check.py all` initially exited 1 with 525 passing tests.
+  The connection test assumed deployment was the last job. It now selects
+  the deployment by name and checks the new template for connection access.
+  `python -m pytest -q tests/test_slot_preparation.py -k service_connections --tb=short`
+  exited 0. Pytest also reported a Windows cache permission warning.
+
+- With `$env:PYTEST_ADDOPTS='-p no:cacheprovider'` in the test process,
+  `python scripts/check.py all` exited 0. All eight checks passed, including
+  the 9 runtime and 57 development package audits, 526 tests, 98.48%
+  application coverage and isolated Flask startup.
+
+For scenarios 12 and 17–23, record the linked Dev and staging runs, both
+browser observations and the Azure decisions. Verify the exact
+[trigger, timeline and group settings](azure-pipelines.md#connect-dev-to-staging-once)
+in an authorized sandbox. Rehearse wrong versions, denied deployment access,
+rejected and expired checks, concurrent runs and an uncertain swap. A reviewer
+now checks live identity. Neither the deployment receipt nor swap command
+response certifies website health. Earlier automated probe evidence is historical.
+No Azure control or acceptance status was verified by the local changes.
 
 ## Release diagnostics on 17 December 2026
 
