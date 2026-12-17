@@ -6,6 +6,28 @@ Of the [25 acceptance criteria](#acceptance-criteria-in-original-order),
 The outstanding scenarios are 1, 3, 8–15 and 17–23. An expected rejection
 counts as a passing test only when the unsafe action was actually blocked.
 
+## Release diagnostics on 17 December 2026
+
+Local Windows CPython 3.12.10 on `dev-frontend` at
+`6cd5997726681a1fcbe7f54f57fd36613d79b487` with uncommitted changes to the
+release checks, publication template, tests and documentation. Use
+`.\.venv\Scripts\python.exe` for `python` in the repository root.
+
+| Command | Result |
+| --- | --- |
+| `python scripts/check.py all` | Exit 1 on the sandboxed PyPI audits. The network-enabled rerun exited 0. Both audits, 524 tests and isolated startup passed. Pytest reported a cache permission warning. |
+| `python -m pytest -q tests/test_release.py -k diagnostics --tb=short` | Exit 0, 20 passed on the final code. An earlier fixture hit denied access during pytest temporary directory cleanup. Reusing the disposable candidate directory resolved it. |
+| `python scripts/check.py coverage` | Exit 0 after adding two more identity cases. 526 tests passed and application coverage was 98.48%. |
+| `python -m ruff format --check .`, `python -m ruff check .`, `python -m mypy` | Exit 0 after correcting initial lint findings. |
+
+In a temporary directory with synthetic job variables and no staging
+environment ID, `python -B -m scripts.release stage` exited 1 as expected.
+The log and failed report both identified `missing STAGING_ENVIRONMENT_ID`.
+This exercise does not establish the cause of any hosted failure.
+An authorized operator still needs to verify [diagnostics](../features/release-diagnostics.md),
+failure publication and successful artifact retention in a sandbox. No live
+acceptance status changed.
+
 ## Staging form compatibility on 17 December 2026
 
 Windows, CPython 3.12.10, `dev-frontend` at

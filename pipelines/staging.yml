@@ -50,22 +50,19 @@ stages:
                     scriptType: bash
                     scriptLocation: inlineScript
                     # The manual run form cannot load target.settableVariables here.
-                    # Forward only numeric probe results, never agent logging commands.
+                    # Allow only numeric probes and bounded diagnostic lines.
                     inlineScript: |
                       set -euo pipefail
-                      if ! python -B -m scripts.release stage 2>&1 |
-                        sed -nE '/^(staging|production) verified for build [0-9]+$/p'
-                      then
-                        echo "Staging failed. Check run identity, evidence and slot state."
-                        exit 1
-                      fi
+                      python -B -m scripts.release stage 2>&1 |
+                        LC_ALL=C sed -nE '
+                          /^(staging|production) verified for build [0-9]+$/p
+                          /^Release blocked - [A-Za-z0-9_ ,.()\/-]{1,240}$/p
+                        '
                   target:
                     commands: restricted
                   env:
                     SYSTEM_ACCESSTOKEN: $(System.AccessToken)
-                - task: PublishPipelineArtifact@1
-                  displayName: Publish redacted staging checks
-                  condition: succeededOrFailed()
-                  inputs:
-                    targetPath: $(Agent.TempDirectory)/staging-smoke.json
+                - template: publish.yml
+                  parameters:
                     artifact: staging-smoke
+                    path: staging-smoke.json

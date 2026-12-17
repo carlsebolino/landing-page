@@ -7,9 +7,7 @@ import re
 import subprocess
 import sys
 import tempfile
-from collections.abc import Iterator
-from contextlib import contextmanager
-from http.client import HTTPException, HTTPSConnection
+from http.client import HTTPSConnection
 from pathlib import Path
 
 from scripts import (
@@ -21,89 +19,9 @@ from scripts import (
     provenance,
     validate_main_pr,
 )
+from scripts.diagnostics import VerificationError, diagnose
 
 DEV = "refs/heads/dev"
-SAFE_FIELDS = frozenset(
-    [
-        "results",
-        "pullRequestId",
-        "status",
-        "mergeStatus",
-        "targetRefName",
-        "repository",
-        "id",
-        "lastMergeCommit",
-        "commitId",
-        "completionOptions",
-        "mergeStrategy",
-        "reviewers",
-        "configuration",
-        "isEnabled",
-        "isBlocking",
-        "type",
-        "settings",
-        "scope",
-        "BUILD_SOURCEVERSION",
-        "BUILD_REASON",
-        "BUILD_SOURCEBRANCH",
-        "BUILD_REPOSITORY_PROVIDER",
-        "SYSTEM_JOBATTEMPT",
-        "SYSTEM_STAGEATTEMPT",
-        "BUILD_BUILDID",
-        "DEV_DEFINITION_ID",
-        "SYSTEM_DEFINITIONID",
-        "SYSTEM_TEAMPROJECTID",
-        "BUILD_REPOSITORY_ID",
-        "BUILD_ARTIFACTSTAGINGDIRECTORY",
-        "VALIDATOR_ORGANIZATION",
-        "VALIDATOR_PROJECT_ID",
-        "VALIDATOR_REPOSITORY_ID",
-        "TTK_MAINTAINERS_ID",
-        "SYSTEM_ACCESSTOKEN",
-    ]
-)
-
-
-class VerificationError(ValueError):
-    """Safe diagnostic for dev CI. Other release callers still catch ValueError."""
-
-
-def failure_reason(error: Exception) -> str:
-    # Never format raw exceptions, response data, URLs or arbitrary missing keys.
-    if isinstance(error, validate_main_pr.LookupStatusError):
-        return f"HTTP {error.status:d}"
-    if isinstance(error, KeyError):
-        key = error.args[0] if error.args else None
-        if isinstance(key, str) and key in SAFE_FIELDS:
-            return f"missing {key}"
-        return "missing required field"
-    if isinstance(error, (json.JSONDecodeError, UnicodeDecodeError)):
-        return "invalid response encoding or JSON"
-    if isinstance(error, TimeoutError):
-        return "request timed out"
-    if isinstance(error, subprocess.SubprocessError):
-        return "subprocess failed"
-    if isinstance(error, (OSError, HTTPException)):
-        return "connection or I/O failure"
-    return "invalid metadata"
-
-
-@contextmanager
-def diagnose(step: str) -> Iterator[None]:
-    try:
-        yield
-    except VerificationError:
-        raise
-    except (
-        KeyError,
-        TypeError,
-        ValueError,
-        OSError,
-        HTTPException,
-        RecursionError,
-        subprocess.SubprocessError,
-    ) as exc:
-        raise VerificationError(f"{step} failed ({failure_reason(exc)}).") from None
 
 
 def check_checkout(commit: str) -> None:
@@ -311,16 +229,20 @@ def assemble(commit: str, build_id: str, staging: Path) -> None:
     with tempfile.TemporaryDirectory(dir=staging) as folder:
         ready = Path(folder) / "ready"
         # The reporting runner executes ALL_CHECKS and retains sanitized evidence.
-        subprocess.run(  # noqa: S603
-            [sys.executable, "-m", "scripts.pr_checks", str(ready)], check=True
-        )
+        with diagnose("Dev quality checks", redact_exit=True):
+            subprocess.run(  # noqa: S603
+                [sys.executable, "-m", "scripts.pr_checks", str(ready)], check=True
+            )
         check_checkout(commit)
         archive = ready / "release.zip"
         report = ready / "runtime.cdx.json"
-        package.build(archive, build_id)
+        with diagnose("Dev ZIP build", redact_exit=True):
+            package.build(archive, build_id)
         original = digest(archive)
-        artifact.inspect_zip(archive, build_id, report)
-        package.verify(archive, build_id)
+        with diagnose("Dev ZIP scan and inventory", redact_exit=True):
+            artifact.inspect_zip(archive, build_id, report)
+        with diagnose("Dev ZIP startup and probes", redact_exit=True):
+            package.verify(archive, build_id)
         check_checkout(commit)
         if (
             digest(archive) != original
@@ -328,7 +250,8 @@ def assemble(commit: str, build_id: str, staging: Path) -> None:
             or {p.name for p in ready.iterdir()} != set(provenance.FILES)
         ):
             raise SystemExit("Package changed or inventory missing.")
-        provenance.write(ready, build_id, commit)
+        with diagnose("Dev manifest generation", redact_exit=True):
+            provenance.write(ready, build_id, commit)
         ready.rename(candidate)
 
 

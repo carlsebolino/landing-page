@@ -14,6 +14,7 @@ from http.client import HTTPException, HTTPSConnection
 from pathlib import Path
 
 from scripts import package, provenance, reservation
+from scripts.diagnostics import CheckFailure, diagnose, failure_reason
 from scripts.promotion import REVIEW, outcome, review
 from scripts.reservation import Pin, Record, reserve
 from scripts.slot_preparation import hostname
@@ -21,13 +22,19 @@ from scripts.slot_preparation import hostname
 
 def pair_identity() -> str:
     env = os.environ
-    hosts = [hostname(env[key]) for key in ("STAGING_HOST", "PRODUCTION_HOST")]
+    with diagnose("STAGING_HOST validation"):
+        staging = hostname(env["STAGING_HOST"])
+    with diagnose("PRODUCTION_HOST validation"):
+        production = hostname(env["PRODUCTION_HOST"])
+    hosts = [staging, production]
     target = [
         env[key]
         for key in ("APP_RESOURCE_GROUP", "APP_SERVICE_NAME", "STAGING_DEFINITION_ID")
     ]
-    if hosts[0] == hosts[1] or not all(value.strip() for value in target):
-        raise ValueError("Require one protected slot pair")
+    if staging == production:
+        raise CheckFailure("STAGING_HOST and PRODUCTION_HOST must differ")
+    if not all(value.strip() for value in target):
+        raise CheckFailure("Empty app name or resource group or staging definition")
     return hashlib.sha256(json.dumps(hosts + target).encode()).hexdigest()
 
 
@@ -44,11 +51,10 @@ def production_build() -> str:
     data = json.loads(
         package.read_response(client, "/healthz", "application/json", 4096)
     )
-    if not isinstance(data, dict) or not re.fullmatch(
-        "[1-9][0-9]*", data.get("build", "")
-    ):
-        raise ValueError("Require a known production baseline")
-    return str(data["build"])
+    build = data.get("build") if isinstance(data, dict) else None
+    if not isinstance(build, str) or not re.fullmatch("[1-9][0-9]*", build):
+        raise CheckFailure("healthz requires a positive numeric build string")
+    return build
 
 
 def probe(slot: str, expected: str, *, marker_only: bool = False) -> None:
@@ -62,16 +68,16 @@ def probe(slot: str, expected: str, *, marker_only: bool = False) -> None:
                 package.probe(client, expected)
             print(f"{slot} verified for build {expected}", flush=True)
             return
-        except (OSError, HTTPException, ValueError):
-            if attempt < 2:
-                time.sleep(2)
-    raise ValueError(f"{slot} health or identity failed")
+        except (OSError, HTTPException, ValueError) as exc:
+            if attempt == 2:
+                raise CheckFailure(failure_reason(exc)) from None
+            time.sleep(2)
 
 
 def azure(*args: str, query: str = "") -> object:
     cli = shutil.which("az")
     if not cli:
-        raise ValueError("Azure CLI missing")
+        raise CheckFailure("Azure CLI missing")
     result = subprocess.run(  # noqa: S603
         [
             cli,
@@ -100,43 +106,48 @@ def azure(*args: str, query: str = "") -> object:
 
 
 def deploy(archive: Path) -> None:
-    deployment = azure(
-        "deploy",
-        "--type",
-        "zip",
-        "--src-path",
-        str(archive),
-        "--clean",
-        "true",
-        "--track-status",
-        "true",
-        query="deploymentId || name || id",
-    )
-    if not isinstance(deployment, str) or not re.fullmatch(
-        "[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}", deployment
-    ):
-        raise ValueError("Missing staging deployment identity")
+    with diagnose("Staging ZIP deployment"):
+        deployment = azure(
+            "deploy",
+            "--type",
+            "zip",
+            "--src-path",
+            str(archive),
+            "--clean",
+            "true",
+            "--track-status",
+            "true",
+            query="deploymentId || name || id",
+        )
+        if not isinstance(deployment, str) or not re.fullmatch(
+            "[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}", deployment
+        ):
+            raise CheckFailure("Missing staging deployment identity")
     # Preserve nulls in the projection. Never log deployment messages.
-    levels = azure(
-        "log",
-        "deployment",
-        "show",
-        "--deployment-id",
-        deployment,
-        query="map(&type, @)",
-    )
-    if (
-        not isinstance(levels, list)
-        or not levels
-        or any(type(level) is not int or level not in (0, 1) for level in levels)
-    ):
-        raise ValueError("Missing, invalid or failed staging deployment log")
+    with diagnose("Staging deployment log"):
+        levels = azure(
+            "log",
+            "deployment",
+            "show",
+            "--deployment-id",
+            deployment,
+            query="map(&type, @)",
+        )
+        if (
+            not isinstance(levels, list)
+            or not levels
+            or any(type(level) is not int or level not in (0, 1) for level in levels)
+        ):
+            raise CheckFailure("Missing or failed staging deployment log")
 
 
 def verify(folder: Path, pin: Pin) -> str:
-    provenance.confirm_build(pin.run)
-    max_age = timedelta(seconds=int(os.environ["EVIDENCE_TTL_SECONDS"]))
-    return provenance.verify(folder, pin.run, pin.manifest, max_age)
+    with diagnose("Dev build lookup"):
+        provenance.confirm_build(pin.run)
+    with diagnose("EVIDENCE_TTL_SECONDS validation"):
+        max_age = timedelta(seconds=int(os.environ["EVIDENCE_TTL_SECONDS"]))
+    with diagnose("Dev candidate verification"):
+        return provenance.verify(folder, pin.run, pin.manifest, max_age)
 
 
 def stage(

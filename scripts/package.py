@@ -16,6 +16,7 @@ from urllib.parse import quote
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from scripts import artifact, git_checks, locks
+from scripts.diagnostics import CheckFailure
 
 PACKAGES = Path(".python_packages/lib/site-packages")
 MARKER = "build-id.txt"
@@ -131,13 +132,16 @@ def read_response(client: HTTPConnection, path: str, mime: str, limit: int) -> b
     try:
         client.request("GET", path)
         response = client.getresponse()
-        if response.status != 200 or response.headers.get_content_type() != mime:
-            raise ValueError(f"Unexpected response from GET {path}")
+        endpoint = "healthz" if path == "/healthz" else "Home"
+        if response.status != 200:
+            raise CheckFailure(f"{endpoint} HTTP {response.status:d}")
+        if response.headers.get_content_type() != mime:
+            raise CheckFailure(f"{endpoint} unexpected Content-Type")
         if path == "/healthz" and response.getheader("Cache-Control") != "no-store":
-            raise ValueError("Unexpected health cache policy")
+            raise CheckFailure("healthz requires Cache-Control no-store")
         data = response.read(limit + 1)
         if len(data) > limit:
-            raise ValueError(f"Oversized response from GET {path}")
+            raise CheckFailure(f"{endpoint} response too large")
         return data
     finally:
         client.close()
@@ -146,7 +150,7 @@ def read_response(client: HTTPConnection, path: str, mime: str, limit: int) -> b
 def check_health(client: HTTPConnection, build_id: str) -> None:
     data = read_response(client, "/healthz", "application/json", 4096)
     if json.loads(data) != {"build": build_id}:
-        raise ValueError("Unexpected build marker")
+        raise CheckFailure("healthz build mismatch or unexpected fields")
 
 
 def probe(client: HTTPConnection, build_id: str) -> None:
@@ -154,7 +158,7 @@ def probe(client: HTTPConnection, build_id: str) -> None:
     parser.feed(read_response(client, "/", "text/html", 1024 * 1024).decode())
     parser.close()
     if not parser.closed_main:
-        raise ValueError("Missing Home marker")
+        raise CheckFailure("Missing Home marker")
     check_health(client, build_id)
 
 
