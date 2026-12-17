@@ -6,7 +6,7 @@ Use the authorized sandbox until an administrator verifies the workflow.
 
 ## How to use it
 
-1. **Before staging** connect to the company VPN. In the waiting staging
+1. **Before staging** connect to the company VPN. In the waiting `ttk-staging`
    approval, check the linked Dev run and intended change. Open the production
    home page and add `/healthz` to its address. If you see `{"build":"650"}`,
    note 650 as the old version. Keep that observation with the run so the
@@ -17,7 +17,7 @@ Use the authorized sandbox until an administrator verifies the workflow.
    on staging. Compare the numbers as shown below. Choose **Resume** only
    when everything matches. Wait for **Succeeded** before requesting promotion.
 3. **Before going live** the maintainer completes the reviewed dev to main PR.
-   After the two production approvals, **BeforeSwap** asks you to check both
+   After approvals on `ttk-production` and `thread-production`, **BeforeSwap** asks you to check both
    sites again. Compare with the staging record. Resume authorizes the swap.
 4. **After the swap** open **CheckProduction** and check both sites again.
    Save the decision and run link. Keep the old version in staging for recovery.

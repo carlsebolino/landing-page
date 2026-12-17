@@ -93,7 +93,7 @@ and [Flask tests explained](https://chatgpt.com/space/page_aff4ad7d9480819196d36
 ## Release path
 
 Follow the [basic Azure deployment guide](docs/features/azure-deployment.md).
-One **TTK PR checks** pipeline runs the eight checks on both branches.
+One **TTK_PR_Checks** pipeline runs the eight checks on both branches.
 Every PR requires a `TTK_Maintainers` vote. A maintainer can approve their
 own PR. Squash into `dev`, build once and queue that run for staging.
 Promote the staged commit through a Basic merge to `main`. Retest the same

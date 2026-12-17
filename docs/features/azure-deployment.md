@@ -6,14 +6,14 @@ in an authorized sandbox. Azure enforcement is still unverified.
 
 ## How to use it
 
-1. Open a feature PR into `dev`. Pass **TTK PR checks**, resolve comments,
+1. Open a feature PR into `dev`. Pass **TTK_PR_Checks**, resolve comments,
    obtain a maintainer vote and squash merge.
-2. Wait for **TTK Dev build** to start **TTK Staging** automatically.
-   Follow the [VPN checklist](vpn-release-checks.md) to approve deployment
+2. Wait for **TTK_Dev_Build** to start **TTK_Staging** automatically.
+   Follow the [VPN checklist](vpn-release-checks.md) to approve deployment on `ttk-staging`
    and confirm both websites. No build number entry or ZIP upload is needed.
 3. After staging succeeds, open dev → main. Obtain fresh checks and a
-   maintainer vote. Complete by Basic merge. **TTK Main promotion** retests
-   the same ZIP. Review the evidence, approve both production checks and
+   maintainer vote. Complete by Basic merge. **TTK_Main_Promotion** retests
+   the same ZIP. Review the evidence, approve `ttk-production` and the `thread-production` connection and
    follow the VPN prompts before and after the swap.
 
 ## What can go wrong

@@ -79,7 +79,9 @@ def review(record: object) -> None:
     )
 
 
-@pytest.mark.parametrize("resource", ["production", "thread-production", "staging"])
+@pytest.mark.parametrize(
+    "resource", ["ttk-production", "thread-production", "ttk-staging"]
+)
 @pytest.mark.parametrize(
     "key,value",
     [
@@ -123,6 +125,14 @@ def test_member_access(field: str, value: object) -> None:
         review(record)
 
 
+@pytest.mark.parametrize("legacy", ["staging", "production"])
+def test_reject_shared_environment_names(legacy: str) -> None:
+    record = json.loads(EXAMPLE)
+    record[legacy] = record.pop(f"ttk-{legacy}")
+    with pytest.raises(ValueError):
+        review(record)
+
+
 def test_staging_requires_separate_protected_resource() -> None:
     for drift in [
         {"allowedPipelines": [8]},
@@ -130,10 +140,10 @@ def test_staging_requires_separate_protected_resource() -> None:
         {"branch": "refs/heads/main"},
     ]:
         record = json.loads(EXAMPLE)
-        record["staging"].update(drift)
+        record["ttk-staging"].update(drift)
         with pytest.raises(ValueError):
             review(record)
-    del record["staging"]
+    del record["ttk-staging"]
     with pytest.raises(ValueError):
         review(record)
 

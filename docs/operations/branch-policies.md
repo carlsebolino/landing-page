@@ -8,7 +8,7 @@
 | `main` | `dev` in the same repository, with the staged commit | Basic merge only, with main first and dev second |
 
 Both targets require one explicit vote credited to `TTK_Maintainers`, resolved
-comments and a passing **TTK PR checks** build of the current proposed merge.
+comments and a passing **TTK_PR_Checks** build of the current proposed merge.
 A maintainer may approve their own PR under the temporary exception. Being a
 contributor alone is insufficient. Source changes reset approvals. Target
 changes invalidate the build immediately. Never push directly or bypass a failure.

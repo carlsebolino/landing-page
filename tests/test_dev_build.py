@@ -76,7 +76,7 @@ def test_dev_pipeline() -> None:
     assert "scripts.secret_scan install" in build["bash"]
     assert build["bash"].count("scripts.dev_build assemble") == 1
     for step in (authorize, build):
-        assert step["target"] == {"commands": "restricted", "settableVariables": "none"}
+        assert step["target"] == {"commands": "restricted"}
         assert not step.get("continueOnError")
     assert publish["task"] == "PublishPipelineArtifact@1"
     assert (

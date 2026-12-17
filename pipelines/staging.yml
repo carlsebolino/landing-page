@@ -4,7 +4,7 @@ pr: none
 resources:
   pipelines:
     - pipeline: devBuild
-      source: TTK Dev build
+      source: TTK_Dev_Build
       trigger:
         branches:
           include:
@@ -27,7 +27,7 @@ stages:
       - template: slot-lock.yml
       - deployment: StageDev
         dependsOn: LockSlots
-        environment: staging
+        environment: ttk-staging
         strategy:
           runOnce:
             deploy:

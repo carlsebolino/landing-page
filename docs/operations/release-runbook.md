@@ -14,12 +14,12 @@ Use the [quick guide](../features/azure-deployment.md) for the release sequence.
    the hosted agent can deploy to staging and read deployment logs. Verify
    authorized reviewers can open both sites on the VPN. Preserve access controls. Prove extracted ZIP startup on
    Python 3.12. No database or background job is required by this app.
-3. Restrict `InsightsEngineAzureServiceConnection` to TTK Staging on protected
-   dev and `thread-production` to TTK Main promotion on protected main.
+3. Restrict `InsightsEngineAzureServiceConnection` to TTK_Staging on protected
+   dev and `thread-production` to TTK_Main_Promotion on protected main.
    Use separate federated identities.
    Staging can deploy and read its logs. Only the production connection may swap.
    Protect each resource against editing, bypass and unapproved pipelines.
-4. Create the `staging` and `production` environments and a shared empty
+4. Create the `ttk-staging` and `ttk-production` environments and a shared empty
    `thread-slots` environment. Under **Approvals and checks**, attach one
    **Exclusive lock** to `thread-slots`. Authorize only the two deployment
    definitions. Both write stages consume it through [slot-lock.yml](../../pipelines/slot-lock.yml)
@@ -42,7 +42,7 @@ A missing marker blocks staging. Never invent a previous ID.
 
 ## Pull request build validation (5B and 5C)
 
-[TTK PR checks](../../pipelines/pr.yml) checks the proposed merge and runs
+[TTK_PR_Checks](../../pipelines/pr.yml) checks the proposed merge and runs
 all eight [quality checks](../development/quality-checks.md) on each target.
 Inspect the Tests tab and sanitized summary even on failure. Missing test
 results or a failed check block validation. The separate main-only job in
@@ -89,10 +89,10 @@ runs the eight checks, retests that ZIP without rebuilding and publishes
 #### Configure swap approval (9C)
 
 Keep the existing explicit deployment checks independent of the PR exception.
-Require `ttk_contributor` approval on `staging` for protected dev and on both
-`production` and `thread-production` for protected main. Keep the existing
+Require `ttk_contributor` approval on `ttk-staging` for protected dev and on both
+`ttk-production` and `thread-production` for protected main. Keep the existing
 member self-approval setting on each. Only the respective deployment pipeline
-may use each resource. Fail on unknown branch protection. Keep the production
+may use each resource. Fail on unknown branch protection. Keep the `ttk-production`
 environment lock as well as the shared slot lock. Allow enough evidence lifetime
 for approval and final verification. Deny or let approval expire in a sandbox
 first and check that no production job starts.
@@ -114,7 +114,7 @@ ascending pipeline IDs for the shared environment. The CLI cannot grant access.
     "canOverrideInputs": false,
     "canManageOrBypassChecks": false
   },
-  "staging": {
+  "ttk-staging": {
     "environmentId": 6,
     "allowedPipelines": [9],
     "openAccess": false,
@@ -125,7 +125,7 @@ ascending pipeline IDs for the shared environment. The CLI cannot grant access.
     "selfApproval": true,
     "timeoutMinutes": 10
   },
-  "production": {
+  "ttk-production": {
     "environmentId": 5,
     "exclusiveLock": true,
     "allowedPipelines": [8],

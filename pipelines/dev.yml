@@ -31,25 +31,29 @@ jobs:
           versionSpec: '3.12'
           architecture: x64
 
-      - bash: python -B -m scripts.dev_build authorize
+      - bash: |
+          set -euo pipefail
+          python -B -m scripts.dev_build authorize 2>&1 |
+            LC_ALL=C sed -nE '/^[A-Za-z0-9_ ,.()\/-]{1,240}$/p'
         displayName: Confirm the completed dev PR and exact checkout
         env:
           SYSTEM_ACCESSTOKEN: $(System.AccessToken)
         target:
           commands: restricted
-          settableVariables: none
 
       - bash: |
           set -euo pipefail
-          python -m venv "$AGENT_TEMPDIRECTORY/dev-venv"
           py="$AGENT_TEMPDIRECTORY/dev-venv/bin/python"
-          "$py" -m scripts.locks install dev
-          "$py" -m scripts.secret_scan install
-          "$py" -m scripts.dev_build assemble
+          # No installer or build tool may emit an Azure agent command.
+          {
+            python -m venv "$AGENT_TEMPDIRECTORY/dev-venv" &&
+            "$py" -m scripts.locks install dev &&
+            "$py" -m scripts.secret_scan install &&
+            "$py" -m scripts.dev_build assemble
+          } 2>&1 | LC_ALL=C sed -u '/#/d'
         displayName: Run shared checks, build once, scan and start the Linux ZIP
         target:
           commands: restricted
-          settableVariables: none
 
       - task: PublishPipelineArtifact@1
         displayName: Publish the verified dev candidate

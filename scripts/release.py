@@ -157,7 +157,7 @@ def stage_candidate(folder: Path, checks: dict[str, str]) -> None:
         context(True, True)
     with diagnose("Dev completion trigger"):
         if env["TRIGGER_ALIAS"] != "devBuild" or env["TRIGGER_BRANCH"] != dev_build.DEV:
-            raise CheckFailure("Expected TTK Dev build on protected dev")
+            raise CheckFailure("Expected TTK_Dev_Build on protected dev")
         if env["TRIGGER_DEFINITION"] != env["DEV_DEFINITION_ID"]:
             raise CheckFailure("Check the pipeline source and DEV_DEFINITION_ID")
         if env["TRIGGER_COMMIT"] != env["BUILD_SOURCEVERSION"]:

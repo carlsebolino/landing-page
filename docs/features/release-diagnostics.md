@@ -34,6 +34,9 @@ On Windows the test looks for `bin/bash.exe` under the Git installation even
 when the push hook finds Git in `mingw64/bin` or `mingw64/libexec/git-core`.
 The [offline tests](../../tests/test_release.py)
 exercise failure reports, redaction, exit status and missing files.
+`test_ci_shell_diagnostics` and `test_main_shell_diagnostics` check the
+[PR, Dev and Main output filters](../operations/azure-pipelines.md#if-the-run-form-reports-taskvariablerestrictions)
+with simulated variable commands and setup failures.
 An authorized operator must check the hosted logs and artifact conditions in
 an isolated sandbox before rollout. Verify success still publishes the full report.
 
@@ -42,5 +45,6 @@ an isolated sandbox before rollout. Verify success still publishes the full repo
 [Release checks](../../scripts/release.py) and [slot operations](../../scripts/slots.py)
 use [shared diagnostics](../../scripts/diagnostics.py). Keep diagnostic labels
 and reasons limited to reviewed text and numeric status codes. Check the
-[staging filter](../../pipelines/staging.yml) and the
+[staging filter](../../pipelines/staging.yml), [evidence gate](../../pipelines/evidence.yml),
+[Main review and swap](../../pipelines/main.yml) and the
 [publication template](../../pipelines/publish.yml) together.

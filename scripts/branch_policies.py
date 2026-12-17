@@ -105,7 +105,7 @@ def findings(
         )
     ):
         issues.append(
-            "Require one automatic all-path TTK PR checks build with immediate expiry"
+            "Require one automatic all-path TTK_PR_Checks build with immediate expiry"
         )
     votes = policies.get(REVIEWS, [])
     if (
@@ -154,7 +154,7 @@ def main() -> None:
         "--maintainer", required=True, type=guid, help="TTK_Maintainers group GUID"
     )
     parser.add_argument(
-        "--shared", required=True, type=int, help="TTK PR checks definition ID"
+        "--shared", required=True, type=int, help="TTK_PR_Checks definition ID"
     )
     args = parser.parse_args()
     if args.shared < 1:

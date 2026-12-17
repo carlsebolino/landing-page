@@ -108,7 +108,9 @@ def test_service_connections_match_the_reviewed_deployment_jobs() -> None:
             stage = definition["stages"][-1]
             (job,) = [item for item in stage["jobs"] if "deployment" in item]
             assert job["deployment"] == ("StageDev" if staging else "Promote")
-            assert job["environment"] == ("staging" if staging else "production")
+            assert job["environment"] == (
+                "ttk-staging" if staging else "ttk-production"
+            )
             steps = job["strategy"]["runOnce"]["deploy"]["steps"]
             connections = [
                 step["inputs"]["azureSubscription"]

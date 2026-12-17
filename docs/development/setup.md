@@ -260,7 +260,7 @@ together. Stop on a checksum mismatch.
 
 Developers can disable or edit local hooks. Azure Repos must independently protect
 `dev` and `main` against direct and force pushes, deletion and unauthorized bypass.
-Require a `TTK_Maintainers` vote, resolved comments and fresh TTK PR checks.
+Require a `TTK_Maintainers` vote, resolved comments and fresh TTK_PR_Checks.
 A maintainer may explicitly approve their own PR. Check the
 [reviewer rules](../operations/branch-governance.md#reviewer-decisions).
 Only same-repository dev can promote to main with matching staging evidence.

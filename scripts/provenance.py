@@ -188,7 +188,7 @@ def confirm_build(run: Run, *, staging_run: str | None = None) -> None:
         )
     if build["reason"] != reason:
         if staging_run is not None:
-            raise CheckFailure("Staging must start automatically from TTK Dev build")
+            raise CheckFailure("Staging must start automatically from TTK_Dev_Build")
         raise CheckFailure("Dev build must start automatically after merge into dev")
     if build["sourceVersion"] != run.commit:
         raise CheckFailure("Run source commit differs from the expected dev commit")

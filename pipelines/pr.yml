@@ -23,16 +23,18 @@ jobs:
 
       - bash: |
           set -euo pipefail
-          python -B -m scripts.git_checks
-          python -m venv "$AGENT_TEMPDIRECTORY/pr-venv"
           py="$AGENT_TEMPDIRECTORY/pr-venv/bin/python"
-          "$py" -m scripts.locks install dev
-          "$py" -m scripts.secret_scan install
-          "$py" -m scripts.pr_checks "$AGENT_TEMPDIRECTORY/pr-results"
+          # No check or installer may emit an Azure agent command.
+          {
+            python -B -m scripts.git_checks &&
+            python -m venv "$AGENT_TEMPDIRECTORY/pr-venv" &&
+            "$py" -m scripts.locks install dev &&
+            "$py" -m scripts.secret_scan install &&
+            "$py" -m scripts.pr_checks "$AGENT_TEMPDIRECTORY/pr-results"
+          } 2>&1 | LC_ALL=C sed -u '/#/d'
         displayName: Verify proposed merge and run shared checks
         target:
           commands: restricted
-          settableVariables: none
 
       - task: PublishTestResults@2
         displayName: Publish sanitized pytest results
@@ -69,8 +71,12 @@ jobs:
           architecture: x64
 
       - template: evidence.yml
-      - bash: python -B -m scripts.release verify
+      - bash: |
+          set -euo pipefail
+          python -B -m scripts.release verify 2>&1 |
+            LC_ALL=C sed -nE '
+              /^Release blocked - [A-Za-z0-9_ ,.()\/-]{1,240}$/p
+            '
         displayName: Match the staged digest to the exact dev ZIP
         target:
           commands: restricted
-          settableVariables: none

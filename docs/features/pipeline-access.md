@@ -17,7 +17,10 @@ Neither role grants permission to edit pipelines or administer checks.
 2. Record effective access for each member and the three resource checks using
    the [runbook example](../operations/release-runbook.md#configure-swap-approval-9c).
    Keep each redacted JSON file outside Git. Pass the staging deployment ID
-   as `--staging-definition`. Include the shared `thread-slots` lock.
+   as `--staging-definition`. Use the numeric ID of `ttk-staging` for
+   `--staging-environment` and of `ttk-production` for `--environment`.
+   Use those dedicated environment names as the JSON keys. Keep
+   `thread-production` as the service connection. Include the shared `thread-slots` lock.
 3. From the repo root, run the following with the project interpreter.
    The example uses synthetic IDs and the runbook fixture saved as `review.json`.
 

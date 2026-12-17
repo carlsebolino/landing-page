@@ -726,6 +726,16 @@ def test_main_retests_without_rebuilding(
         build.assert_not_called()
 
 
+def test_pipeline_run_form_compatibility() -> None:
+    # Check definitions and shared templates, including PR-only template arguments.
+    pipelines = locks.ROOT / "pipelines"
+    files = [*pipelines.rglob("*.yml"), *pipelines.rglob("*.yaml")]
+    assert {"pr", "dev", "staging", "main"} <= {path.stem for path in files}
+    for path in files:
+        config = yaml.safe_load(path.read_text(encoding="utf-8"))
+        assert "settableVariables" not in str(config), path
+
+
 def test_pipelines_pin_download_and_protected_swap() -> None:
     def pipeline(name: str) -> dict[str, object]:
         value = yaml.safe_load((locks.ROOT / "pipelines" / (name + ".yml")).read_text())
@@ -752,7 +762,7 @@ def test_pipelines_pin_download_and_protected_swap() -> None:
         "STAGING_RUN": "$(smoke.BuildNumber)",
         "SYSTEM_ACCESSTOKEN": "$(System.AccessToken)",
     }
-    assert gate["target"]["settableVariables"] == ["DEV_RUN"]
+    assert gate["target"] == {"commands": "restricted"}
     assert download == {"template": "download.yml"}
     staging = pipeline("staging")
     main = pipeline("main")
@@ -784,7 +794,7 @@ def test_pipelines_pin_download_and_protected_swap() -> None:
             assert before[0]["parameters"]["job"] == "BeforeSwap"
             assert "dependencies.BeforeSwap.result" in job["condition"]
         assert lock == {"template": "slot-lock.yml"}
-        assert job["environment"] == env and job["dependsOn"] == (
+        assert job["environment"] == f"ttk-{env}" and job["dependsOn"] == (
             "LockSlots" if env == "staging" else "BeforeSwap"
         )
         steps = job["strategy"]["runOnce"]["deploy"]["steps"]
@@ -793,7 +803,8 @@ def test_pipelines_pin_download_and_protected_swap() -> None:
         deploy = steps[-2]
         assert deploy["task"] == "AzureCLI@2"
         assert deploy["inputs"]["azureSubscription"] == connection
-        assert deploy["target"]["commands"] == "restricted"
+        assert deploy["target"] == {"commands": "restricted"}
+        assert deploy["inputs"]["visibleAzLogin"] is False
         assert "target" not in deploy["inputs"] and "target" not in deploy.get(
             "env", {}
         )
@@ -804,7 +815,14 @@ def test_pipelines_pin_download_and_protected_swap() -> None:
             "path": artifact + ".json",
         }
         if env == "production":
-            assert deploy["target"]["settableVariables"] == "none"
+            validation = stages[0]["jobs"][0]["steps"]
+            assert {"template": "evidence.yml"} in validation
+            review = next(step for step in validation if step.get("name") == "review")
+            assert review["target"] == {"commands": "restricted"}
+            assert stage["variables"]["REVIEWED_BUILD"] == (
+                "$[ stageDependencies.Validate.CheckMerge.outputs['review.expectedBuild'] ]"
+            )
+            assert deploy["env"]["REVIEWED_BUILD"] == "$(REVIEWED_BUILD)"
             assert "eq(dependencies.Validate.result, 'Succeeded')" in stage["condition"]
             assert stage["dependsOn"] == "Validate"
             assert "thread-production" not in str(stages[0])
@@ -818,8 +836,6 @@ def test_pipelines_pin_download_and_protected_swap() -> None:
                 and "refs/heads/dev" in stage["condition"]
             )
             assert {"template": "download.yml"} in steps
-            assert "settableVariables" not in str(staging)
-            assert deploy["inputs"]["visibleAzLogin"] is False
             script = deploy["inputs"]["inlineScript"]
             assert "set -euo pipefail" in script
             assert "python -B -m scripts.release stage 2>&1 |" in script
@@ -829,7 +845,7 @@ def test_pipelines_pin_download_and_protected_swap() -> None:
                 "pipelines": [
                     {
                         "pipeline": "devBuild",
-                        "source": "TTK Dev build",
+                        "source": "TTK_Dev_Build",
                         "trigger": {"branches": {"include": ["refs/heads/dev"]}},
                     }
                 ]
@@ -1604,7 +1620,7 @@ def test_observe_baseline(build: str, candidate: tuple[Path, Pin]) -> None:
         ("checkout", "Release checkout failed"),
         ("manifest", "Dev candidate manifest.json failed"),
         ("host", "STAGING_HOST validation failed"),
-        ("alias", "Expected TTK Dev build"),
+        ("alias", "Expected TTK_Dev_Build"),
         ("definition", "Check the pipeline source"),
         ("different", "Dev and staging must use the same commit"),
         ("run", "Downloaded run differs"),
@@ -1671,8 +1687,8 @@ def test_stage_failure_diagnostics(pair: Pair, fault: str, expected: str) -> Non
         azure.assert_not_called()
 
 
-def test_release_shell_diagnostics(candidate: tuple[Path, Pin]) -> None:
-    tmp_path = candidate[0].parent
+@pytest.fixture
+def release_bash() -> Path:
     git = shutil.which("git")
     assert git
     bash = Path("/bin/bash")
@@ -1686,10 +1702,119 @@ def test_release_shell_diagnostics(candidate: tuple[Path, Pin]) -> None:
         bash = root / "bin/bash.exe"
     if not bash.is_file():
         pytest.skip("Requires Bash or Git for Windows")
+    return bash
+
+
+def test_ci_shell_diagnostics(release_bash: Path) -> None:
+    pipelines = locks.ROOT / "pipelines"
+    quality, evidence = yaml.safe_load((pipelines / "pr.yml").read_text())["jobs"]
+    (dev,) = yaml.safe_load((pipelines / "dev.yml").read_text())["jobs"]
+    stub = """
+    AGENT_TEMPDIRECTORY=.
+    python() {
+        echo '##vso[task.setvariable variable=DEV_RUN]999'
+        echo 'prefix ##vso[task.setvariable variable=unsafe]private' >&2
+        echo '##[warning]private'
+        if [[ -n "$fail_at" && "$*" == *"$fail_at"* ]]; then
+            echo 'Release blocked - Staged ZIP verification failed (invalid metadata).' >&2
+            echo 'Branch policy evaluation failed (HTTP 403).' >&2
+            return 7
+        fi
+        echo 'Checking coverage...'
+    }
+    function ./pr-venv/bin/python { python "$@"; }
+    function ./dev-venv/bin/python { python "$@"; }
+    """
+    for step, failures in [
+        (quality["steps"][2], ["git_checks", "scripts.locks", "pr_checks"]),
+        (evidence["steps"][-1], ["release verify"]),
+        (dev["steps"][2], ["dev_build authorize"]),
+        (dev["steps"][3], ["secret_scan", "dev_build assemble"]),
+    ]:
+        for fail_at in ["", *failures]:
+            result = subprocess.run(  # noqa: S603
+                [release_bash, "--noprofile", "--norc", "-c", stub + step["bash"]],
+                check=False,
+                capture_output=True,
+                text=True,
+                env={**os.environ, "fail_at": fail_at},
+            )
+            assert result.returncode == (7 if fail_at else 0), result.stderr
+            assert not result.stderr and "##" not in result.stdout
+            if fail_at == "release verify":
+                assert (
+                    "Release blocked - Staged ZIP verification failed" in result.stdout
+                )
+            elif fail_at == "dev_build authorize":
+                assert "Branch policy evaluation failed (HTTP 403)." in result.stdout
+            elif not fail_at and len(failures) > 1:
+                assert "Checking coverage..." in result.stdout
+
+
+def test_main_shell_diagnostics(
+    release_bash: Path, candidate: tuple[Path, Pin]
+) -> None:
+    pipelines = locks.ROOT / "pipelines"
+    gate = yaml.safe_load((pipelines / "evidence.yml").read_text())["steps"][1]
+    validate, production = yaml.safe_load((pipelines / "main.yml").read_text())[
+        "stages"
+    ]
+    review = validate["jobs"][0]["steps"][-2]
+    steps = production["jobs"][2]["strategy"]["runOnce"]["deploy"]["steps"]
+    swap = steps[-2]["inputs"]["inlineScript"]
+    stub = """
+    AGENT_TEMPDIRECTORY=.
+    python() {
+        echo '##vso[task.setvariable variable=unsafe]private'
+        echo '##vso[task.setvariable variable=DEV_RUN]701'
+        echo '##vso[task.setvariable variable=expectedBuild;isOutput=true]701'
+        echo '##vso[task.setvariable variable=DEV_RUN]701extra' >&2
+        echo '##vso[task.setvariable variable=expectedBuild;isOutput=true]0' >&2
+        echo 'Release blocked - ##vso[task.setvariable variable=unsafe]private' >&2
+        if [[ "$*" == *scripts.locks* && "$status" == 9 ]]; then
+            return 9
+        fi
+        if [[ "$*" == *scripts.release* && "$status" == 7 ]]; then
+            echo 'Release blocked - Staging changed after review.' >&2
+            return "$status"
+        fi
+    }
+    function ./main-venv/bin/python { python "$@"; }
+    """
+    for script, expected in [
+        (gate["bash"], ["##vso[task.setvariable variable=DEV_RUN]701"]),
+        (
+            review["bash"],
+            ["##vso[task.setvariable variable=expectedBuild;isOutput=true]701"],
+        ),
+        (swap, []),
+    ]:
+        for status in (0, 7, 9) if script == review["bash"] else (0, 7):
+            result = subprocess.run(  # noqa: S603
+                [release_bash, "--noprofile", "--norc", "-c", stub + script],
+                cwd=candidate[0].parent,
+                check=False,
+                capture_output=True,
+                text=True,
+                env={**os.environ, "status": str(status)},
+            )
+            assert result.returncode == status, result.stderr
+            assert not result.stderr and "private" not in result.stdout
+            lines = result.stdout.splitlines()
+            commands = [line for line in lines if "##vso" in line]
+            assert commands == ([] if status == 9 else expected)
+            diagnostic = "Release blocked - Staging changed after review."
+            assert (diagnostic in lines) == (status == 7)
+
+
+def test_release_shell_diagnostics(
+    candidate: tuple[Path, Pin], release_bash: Path
+) -> None:
+    tmp_path = candidate[0].parent
 
     def shell(script: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(  # noqa: S603
-            [bash, "--noprofile", "--norc", "-c", script],
+            [release_bash, "--noprofile", "--norc", "-c", script],
             cwd=tmp_path,
             check=False,
             capture_output=True,

@@ -100,7 +100,7 @@ Under **Repos → Branches → … → Branch policies**, configure both targets
 | Minimum reviewers | One. Allow requestors to approve. Leave last-pusher prohibition off. Block objections and reset approvals on source updates. |
 | Automatically included reviewers | Required `TTK_Maintainers`, one member, all paths. Allow requestors to approve here too. |
 | Comments | Require resolution on all paths. |
-| Build validation | Only TTK PR checks. Automatic, required, blank path filter, expire immediately on target change. |
+| Build validation | Only TTK_PR_Checks. Automatic, required, blank path filter, expire immediately on target change. |
 | Limit merge types | Squash only for dev. Basic no-fast-forward only for main. |
 
 The temporary author-vote exception applies only to these two PR targets.
@@ -121,7 +121,7 @@ scoped to that repository and branch. Verify actual API fields in the sandbox.
 
 Use single-branch JSON exports from the CLI above and the project Python.
 Replace these synthetic IDs with the repository GUID, maintainer group GUID
-and TTK PR checks definition ID.
+and TTK_PR_Checks definition ID.
 
 ```text
 python -m scripts.branch_policies dev dev.json --repository aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa --maintainer cccccccc-cccc-4ccc-8ccc-cccccccccccc --shared 10

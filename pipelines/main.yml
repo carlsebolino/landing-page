@@ -31,17 +31,24 @@ stages:
           - template: evidence.yml
           - bash: |
               set -euo pipefail
-              python -m venv "$AGENT_TEMPDIRECTORY/main-venv"
               py="$AGENT_TEMPDIRECTORY/main-venv/bin/python"
-              "$py" -m scripts.locks install dev
-              "$py" -m scripts.secret_scan install
-              "$py" -m scripts.release validate
+              # Keep setup logs free of agent commands. Only validation may emit the build ID.
+              {
+                python -m venv "$AGENT_TEMPDIRECTORY/main-venv" &&
+                "$py" -m scripts.locks install dev &&
+                "$py" -m scripts.secret_scan install
+              } 2>&1 | sed '/#/d'
+              "$py" -m scripts.release validate 2>&1 |
+                LC_ALL=C sed -nE '
+                  /^Checking [a-z]+\.\.\.$/p
+                  /^[a-z]+ (Passed|Failed)$/p
+                  /^##vso\[task\.setvariable variable=expectedBuild;isOutput=true\][1-9][0-9]*$/p
+                  /^Release blocked - [A-Za-z0-9_ ,.()\/-]{1,240}$/p
+                '
             name: review
             displayName: Check the two-parent merge and retest the existing dev ZIP
             target:
               commands: restricted
-              settableVariables:
-                - expectedBuild
           - template: publish.yml
             parameters:
               artifact: main-validation
@@ -66,7 +73,7 @@ stages:
       - deployment: Promote
         dependsOn: BeforeSwap
         condition: and(succeeded(), eq(dependencies.BeforeSwap.result, 'Succeeded'))
-        environment: production
+        environment: ttk-production
         strategy:
           runOnce:
             deploy:
@@ -94,14 +101,19 @@ stages:
                   displayName: Recheck the approved release and swap once
                   inputs:
                     azureSubscription: thread-production
+                    visibleAzLogin: false
                     scriptType: bash
                     scriptLocation: inlineScript
-                    inlineScript: python -B -m scripts.release swap
+                    inlineScript: |
+                      set -euo pipefail
+                      python -B -m scripts.release swap 2>&1 |
+                        LC_ALL=C sed -nE '
+                          /^Release blocked - [A-Za-z0-9_ ,.()\/-]{1,240}$/p
+                        '
                   env:
                     REVIEWED_BUILD: $(REVIEWED_BUILD)
                   target:
                     commands: restricted
-                    settableVariables: none
                 - template: publish.yml
                   parameters:
                     artifact: swap-outcome
