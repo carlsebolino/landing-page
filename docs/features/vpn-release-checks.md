@@ -17,7 +17,7 @@ Use the authorized sandbox until an administrator verifies the workflow.
    on staging. Compare the numbers as shown below. Choose **Resume** only
    when everything matches. Wait for **Succeeded** before requesting promotion.
 3. **Before going live** the maintainer completes the reviewed dev to main PR.
-   After approvals on `ttk-production` and `thread-production`, **BeforeSwap** asks you to check both
+   After approvals on `ttk-production` and `InsightsEngineServiceConnection`, **BeforeSwap** asks you to check both
    sites again. Compare with the staging record. Resume authorizes the swap.
 4. **After the swap** open **CheckProduction** and check both sites again.
    Save the decision and run link. Keep the old version in staging for recovery.

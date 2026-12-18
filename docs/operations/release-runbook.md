@@ -15,7 +15,7 @@ Use the [quick guide](../features/azure-deployment.md) for the release sequence.
    authorized reviewers can open both sites on the VPN. Preserve access controls. Prove extracted ZIP startup on
    Python 3.12. No database or background job is required by this app.
 3. Restrict `InsightsEngineAzureServiceConnection` to TTK_Staging on protected
-   dev and `thread-production` to TTK_Main_Promotion on protected main.
+   dev and `InsightsEngineServiceConnection` to TTK_Main_Promotion on protected main.
    Use separate federated identities.
    Staging can deploy and read its logs. Only the production connection may swap.
    Protect each resource against editing, bypass and unapproved pipelines.
@@ -90,7 +90,7 @@ runs the eight checks, retests that ZIP without rebuilding and publishes
 
 Keep the existing explicit deployment checks independent of the PR exception.
 Require `ttk_contributor` approval on `ttk-staging` for protected dev and on both
-`ttk-production` and `thread-production` for protected main. Keep the existing
+`ttk-production` and `InsightsEngineServiceConnection` for protected main. Keep the existing
 member self-approval setting on each. Only the respective deployment pipeline
 may use each resource. Fail on unknown branch protection. Keep the `ttk-production`
 environment lock as well as the shared slot lock. Allow enough evidence lifetime
@@ -137,7 +137,7 @@ ascending pipeline IDs for the shared environment. The CLI cannot grant access.
     "selfApproval": true,
     "timeoutMinutes": 10
   },
-  "thread-production": {
+  "InsightsEngineServiceConnection": {
     "allowedPipelines": [8],
     "openAccess": false,
     "branch": "refs/heads/main",

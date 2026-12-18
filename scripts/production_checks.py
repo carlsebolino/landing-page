@@ -23,7 +23,7 @@ def check(
         "ttk_contributor",
         "ttk-staging",
         "ttk-production",
-        "thread-production",
+        "InsightsEngineServiceConnection",
     }:
         raise ValueError("Require the member review and all three approval checks")
     if (
@@ -59,7 +59,11 @@ def check(
             "canManageOrBypassChecks": False,
         },
     )
-    for resource in ("ttk-staging", "ttk-production", "thread-production"):
+    for resource in (
+        "ttk-staging",
+        "ttk-production",
+        "InsightsEngineServiceConnection",
+    ):
         settings = record[resource]
         staging = resource == "ttk-staging"
         if not isinstance(settings, dict):
