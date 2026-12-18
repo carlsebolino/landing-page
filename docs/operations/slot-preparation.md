@@ -69,7 +69,7 @@ role assignments including inherited groups, and data-plane permissions.
 | Principal | Allowed access |
 | --- | --- |
 | `InsightsEngineAzureServiceConnection` | [Staging pipeline](../../pipelines/staging.yml) only. Deploy to the staging resource and read its deployment logs. No swap, production upload, secrets or role changes. |
-| `thread-production` | Approved production stage of [promotion](../../pipelines/main.yml) only. Swap this pair under external checks. No direct uploads or configuration changes. |
+| `InsightsEngineServiceConnection` | Approved production stage of [promotion](../../pipelines/main.yml) only. Swap this pair under external checks. No direct uploads or configuration changes. |
 | Staging runtime | Separate [slot managed identity](https://learn.microsoft.com/en-us/azure/app-service/overview-managed-identity). No production vault, data, messaging or job permissions. |
 | Production runtime | Its own managed identity. No deployment rights. No application data or job permissions needed today. |
 
@@ -144,7 +144,7 @@ connection name. This synthetic example is also the [test fixture](../../tests/t
     "auth": "workload-identity-federation", "pipelines": ["staging"],
     "grants": ["staging.deploy", "staging.logs"]
   },
-  "thread-production": {
+  "InsightsEngineServiceConnection": {
     "principalId": "44444444-4444-4444-8444-444444444444",
     "auth": "workload-identity-federation", "pipelines": ["promotion"],
     "grants": ["pair.swap"]

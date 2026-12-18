@@ -54,7 +54,7 @@ pair digest detects drift. Set the evidence lifetime long enough for review
 and approval. It starts at dev assembly. Keep all group values non-secret.
 Under **Project settings → Service connections**, verify that TTK_Staging
 can use the Azure Resource Manager connection `InsightsEngineAzureServiceConnection`.
-Keep `thread-production` separate for TTK_Main_Promotion. Verify the
+Keep `InsightsEngineServiceConnection` separate for TTK_Main_Promotion. Verify the
 [scope of both identities](slot-preparation.md#separate-the-four-principals).
 
 ## Connect Dev to staging once

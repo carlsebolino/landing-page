@@ -80,7 +80,7 @@ def review(record: object) -> None:
 
 
 @pytest.mark.parametrize(
-    "resource", ["ttk-production", "thread-production", "ttk-staging"]
+    "resource", ["ttk-production", "InsightsEngineServiceConnection", "ttk-staging"]
 )
 @pytest.mark.parametrize(
     "key,value",

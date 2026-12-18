@@ -55,7 +55,7 @@ def expected_sections(staging: str, production: str) -> dict[str, Section]:
         "production": slot | {"host": production},
         "thread-staging": connection
         | {"pipelines": ["staging"], "grants": ["staging.deploy", "staging.logs"]},
-        "thread-production": connection
+        "InsightsEngineServiceConnection": connection
         | {"pipelines": ["promotion"], "grants": ["pair.swap"]},
         "stagingProbe": denials,
         "warmupProbe": denials,
@@ -77,7 +77,12 @@ def check(record: object, staging: str, production: str) -> list[str]:
         section = record[name]
         if not isinstance(section, dict):
             raise TypeError("Invalid section")
-        if name in {"staging", "production", "thread-staging", "thread-production"}:
+        if name in {
+            "staging",
+            "production",
+            "thread-staging",
+            "InsightsEngineServiceConnection",
+        }:
             identity = section.get("principalId")
             if not isinstance(identity, str):
                 raise ValueError("Missing principal")

@@ -37,8 +37,12 @@ LIVE = "live.example.invalid"
         ("staging", "dataAndJobGrants", ["production.jobs.start"]),
         ("thread-staging", "grants", ["staging.deploy", "staging.logs", "pair.swap"]),
         ("thread-staging", "auth", "client-secret"),
-        ("thread-production", "pipelines", ["promotion", "pr"]),
-        ("thread-production", "grants", ["pair.swap", "production.deploy"]),
+        ("InsightsEngineServiceConnection", "pipelines", ["promotion", "pr"]),
+        (
+            "InsightsEngineServiceConnection",
+            "grants",
+            ["pair.swap", "production.deploy"],
+        ),
         ("stagingProbe", "dataWrite", "allowed"),
         ("stagingProbe", "jobStart", "timeout"),
         ("warmupProbe", "jobStart", "allowed"),
@@ -65,7 +69,7 @@ def test_require_complete_evidence_and_separate_principals() -> None:
                 assert review.check(record | {name: missing}, STAGE, LIVE)
     record["production"]["principalId"] = record["staging"]["principalId"]
     record["thread-staging"]["principalId"] = record["staging"]["principalId"]
-    record["thread-production"]["principalId"] = "0" * 32
+    record["InsightsEngineServiceConnection"]["principalId"] = "0" * 32
     assert len(review.check(record, STAGE, LIVE)) == 3
     del record["warmupProbe"]
     with pytest.raises(ValueError, match="sections"):
@@ -102,7 +106,7 @@ def test_service_connections_match_the_reviewed_deployment_jobs() -> None:
         production = name == "main"
         assert "thread-staging" not in source
         assert source.count(staging_connection) == int(staging)
-        assert source.count("thread-production") == int(production)
+        assert source.count("InsightsEngineServiceConnection") == int(production)
         assert source.count('"azureSubscription"') == int(staging or production)
         if staging or production:
             stage = definition["stages"][-1]
@@ -118,7 +122,7 @@ def test_service_connections_match_the_reviewed_deployment_jobs() -> None:
                 if step.get("task") == "AzureCLI@2"
             ]
             assert connections == [
-                staging_connection if staging else "thread-production"
+                staging_connection if staging else "InsightsEngineServiceConnection"
             ]
 
 
