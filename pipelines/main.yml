@@ -31,30 +31,49 @@ stages:
           - template: evidence.yml
           - bash: |
               set -euo pipefail
-              python -m venv "$AGENT_TEMPDIRECTORY/main-venv"
               py="$AGENT_TEMPDIRECTORY/main-venv/bin/python"
-              "$py" -m scripts.locks install dev
-              "$py" -m scripts.secret_scan install
-              "$py" -m scripts.release validate
+              # Keep setup logs free of agent commands. Only validation may emit the build ID.
+              {
+                python -m venv "$AGENT_TEMPDIRECTORY/main-venv" &&
+                "$py" -m scripts.locks install dev &&
+                "$py" -m scripts.secret_scan install
+              } 2>&1 | sed '/#/d'
+              "$py" -m scripts.release validate 2>&1 |
+                LC_ALL=C sed -nE '
+                  /^Checking [a-z]+\.\.\.$/p
+                  /^[a-z]+ (Passed|Failed)$/p
+                  /^##vso\[task\.setvariable variable=expectedBuild;isOutput=true\][1-9][0-9]*$/p
+                  /^Release blocked - [A-Za-z0-9_ ,.()\/-]{1,240}$/p
+                '
+            name: review
             displayName: Check the two-parent merge and retest the existing dev ZIP
             target:
               commands: restricted
-              settableVariables: none
-          - task: PublishPipelineArtifact@1
-            condition: succeededOrFailed()
-            inputs:
-              targetPath: $(Agent.TempDirectory)/main-results
+          - template: publish.yml
+            parameters:
               artifact: main-validation
+              path: main-results
 
   - stage: Production
     dependsOn: Validate
+    variables:
+      REVIEWED_BUILD: $[ stageDependencies.Validate.CheckMerge.outputs['review.expectedBuild'] ]
     condition: and(succeeded(), eq(dependencies.Validate.result, 'Succeeded'), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
     lockBehavior: sequential
     jobs:
       - template: slot-lock.yml
+      - template: verify-sites.yml
+        parameters:
+          job: BeforeSwap
+          after: LockSlots
+          instructions: |
+            You are about to make build $(REVIEWED_BUILD) live.
+            Staging must show that build. Production must show the previous, different build.
+            Note the previous number for the final check. Reject if anything changed.
       - deployment: Promote
-        dependsOn: LockSlots
-        environment: production
+        dependsOn: BeforeSwap
+        condition: and(succeeded(), eq(dependencies.BeforeSwap.result, 'Succeeded'))
+        environment: ttk-production
         strategy:
           runOnce:
             deploy:
@@ -79,18 +98,33 @@ stages:
                     artifactName: main-validation
                     targetPath: $(Agent.TempDirectory)/main-results
                 - task: AzureCLI@2
-                  displayName: Recheck the approved release, swap once and verify
+                  displayName: Recheck the approved release and swap once
                   inputs:
                     azureSubscription: thread-production
+                    visibleAzLogin: false
                     scriptType: bash
                     scriptLocation: inlineScript
-                    inlineScript: python -B -m scripts.release swap
+                    inlineScript: |
+                      set -euo pipefail
+                      python -B -m scripts.release swap 2>&1 |
+                        LC_ALL=C sed -nE '
+                          /^Release blocked - [A-Za-z0-9_ ,.()\/-]{1,240}$/p
+                        '
+                  env:
+                    REVIEWED_BUILD: $(REVIEWED_BUILD)
                   target:
                     commands: restricted
-                    settableVariables: none
-                - task: PublishPipelineArtifact@1
-                  displayName: Publish redacted swap observations
-                  condition: succeededOrFailed()
-                  inputs:
-                    targetPath: $(Agent.TempDirectory)/swap-outcome.json
+                - template: publish.yml
+                  parameters:
                     artifact: swap-outcome
+                    path: swap-outcome.json
+
+      - template: verify-sites.yml
+        parameters:
+          job: CheckProduction
+          after: Promote
+          instructions: |
+            The swap has already run. Production must show build $(REVIEWED_BUILD).
+            Staging must show the previous production number.
+            If either check fails, reject and alert the release owner immediately.
+            Rejection does not undo the swap. Do not run it again.

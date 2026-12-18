@@ -54,11 +54,23 @@ BUILD = {
     "sourceBranch": "refs/heads/dev",
     "sourceVersion": RUN.commit,
 }
-STAGED = BUILD | {"id": 801, "definition": {"id": 9}, "reason": "manual"}
+STAGED = BUILD | {"id": 801, "definition": {"id": 9}, "reason": "resourceTrigger"}
+
+
+DECISION = {
+    "name": "CheckStaging",
+    "type": "Task",
+    "task": {"name": "ManualValidation"},
+    "result": "succeeded",
+    "state": "completed",
+    "attempt": 1,
+}
 
 
 def lookup(path: str, token: str) -> object:
     assert token == os.environ["SYSTEM_ACCESSTOKEN"]
+    if "/builds/801/timeline?" in path:
+        return {"records": [DECISION]}
     if "/builds/801?" in path:
         return STAGED
     assert "/builds/701?" in path
@@ -714,6 +726,16 @@ def test_main_retests_without_rebuilding(
         build.assert_not_called()
 
 
+def test_pipeline_run_form_compatibility() -> None:
+    # Check definitions and shared templates, including PR-only template arguments.
+    pipelines = locks.ROOT / "pipelines"
+    files = [*pipelines.rglob("*.yml"), *pipelines.rglob("*.yaml")]
+    assert {"pr", "dev", "staging", "main"} <= {path.stem for path in files}
+    for path in files:
+        config = yaml.safe_load(path.read_text(encoding="utf-8"))
+        assert "settableVariables" not in str(config), path
+
+
 def test_pipelines_pin_download_and_protected_swap() -> None:
     def pipeline(name: str) -> dict[str, object]:
         value = yaml.safe_load((locks.ROOT / "pipelines" / (name + ".yml")).read_text())
@@ -740,7 +762,7 @@ def test_pipelines_pin_download_and_protected_swap() -> None:
         "STAGING_RUN": "$(smoke.BuildNumber)",
         "SYSTEM_ACCESSTOKEN": "$(System.AccessToken)",
     }
-    assert gate["target"]["settableVariables"] == ["DEV_RUN"]
+    assert gate["target"] == {"commands": "restricted"}
     assert download == {"template": "download.yml"}
     staging = pipeline("staging")
     main = pipeline("main")
@@ -761,22 +783,46 @@ def test_pipelines_pin_download_and_protected_swap() -> None:
         assert isinstance(stages, list)
         stage = stages[-1]
         assert stage["lockBehavior"] == "sequential"
-        lock, job = stage["jobs"]
+        lock, *before, job, after = stage["jobs"]
+        assert after["template"] == "verify-sites.yml"
+        assert after["parameters"]["after"] == job["deployment"]
+        assert after["parameters"]["job"] == (
+            "CheckStaging" if env == "staging" else "CheckProduction"
+        )
+        if env == "production":
+            assert before[0]["parameters"]["after"] == "LockSlots"
+            assert before[0]["parameters"]["job"] == "BeforeSwap"
+            assert "dependencies.BeforeSwap.result" in job["condition"]
         assert lock == {"template": "slot-lock.yml"}
-        assert job["environment"] == env and job["dependsOn"] == "LockSlots"
+        assert job["environment"] == f"ttk-{env}" and job["dependsOn"] == (
+            "LockSlots" if env == "staging" else "BeforeSwap"
+        )
         steps = job["strategy"]["runOnce"]["deploy"]["steps"]
         assert steps[0] == {"download": "none"}
         assert steps[1]["checkout"] == "self" and not steps[1]["persistCredentials"]
         deploy = steps[-2]
         assert deploy["task"] == "AzureCLI@2"
         assert deploy["inputs"]["azureSubscription"] == connection
-        assert deploy["target"]["commands"] == "restricted"
+        assert deploy["target"] == {"commands": "restricted"}
+        assert deploy["inputs"]["visibleAzLogin"] is False
         assert "target" not in deploy["inputs"] and "target" not in deploy.get(
             "env", {}
         )
-        assert steps[-1]["condition"] == "succeededOrFailed()"
+        assert steps[-1]["template"] == "publish.yml"
+        artifact = "staging-smoke" if env == "staging" else "swap-outcome"
+        assert steps[-1]["parameters"] == {
+            "artifact": artifact,
+            "path": artifact + ".json",
+        }
         if env == "production":
-            assert deploy["target"]["settableVariables"] == "none"
+            validation = stages[0]["jobs"][0]["steps"]
+            assert {"template": "evidence.yml"} in validation
+            review = next(step for step in validation if step.get("name") == "review")
+            assert review["target"] == {"commands": "restricted"}
+            assert stage["variables"]["REVIEWED_BUILD"] == (
+                "$[ stageDependencies.Validate.CheckMerge.outputs['review.expectedBuild'] ]"
+            )
+            assert deploy["env"]["REVIEWED_BUILD"] == "$(REVIEWED_BUILD)"
             assert "eq(dependencies.Validate.result, 'Succeeded')" in stage["condition"]
             assert stage["dependsOn"] == "Validate"
             assert "thread-production" not in str(stages[0])
@@ -786,19 +832,35 @@ def test_pipelines_pin_download_and_protected_swap() -> None:
             assert "scripts.release swap" in str(steps)
         else:
             assert (
-                "Manual" in stage["condition"]
+                "ResourceTrigger" in stage["condition"]
                 and "refs/heads/dev" in stage["condition"]
             )
             assert {"template": "download.yml"} in steps
-            assert "settableVariables" not in str(staging)
-            assert deploy["inputs"]["visibleAzLogin"] is False
             script = deploy["inputs"]["inlineScript"]
             assert "set -euo pipefail" in script
             assert "python -B -m scripts.release stage 2>&1 |" in script
-            assert (
-                "sed -nE '/^(staging|production) verified for build [0-9]+$/p'"
-                in script
-            )
+            assert "parameters" not in staging
+            assert "$(resources.pipeline.devBuild.runID)" in str(variables)
+            assert staging["resources"] == {
+                "pipelines": [
+                    {
+                        "pipeline": "devBuild",
+                        "source": "TTK_Dev_Build",
+                        "trigger": {"branches": {"include": ["refs/heads/dev"]}},
+                    }
+                ]
+            }
+            assert "/^Release blocked - " in script
+            assert "Staging failed." not in script
+    publish = pipeline("publish")["steps"]
+    assert isinstance(publish, list)
+    guard, task = publish
+    assert guard["condition"] == "failed()" and guard["name"] == "reportCheck"
+    assert "variable=available;isOutput=true" in guard["bash"]
+    assert task["task"] == "PublishPipelineArtifact@1"
+    assert task["condition"] == (
+        "or(succeeded(), and(failed(), eq(variables['reportCheck.available'], 'true')))"
+    )
 
 
 @pytest.mark.parametrize(
@@ -1014,6 +1076,7 @@ def test_real_merge_uses_recorded_source_when_dev_advances(checkout: Pair) -> No
 
     env = release_env() | {
         "BUILD_SOURCEVERSION": source,
+        "TRIGGER_COMMIT": source,
         "STAGING_RUN": "801",
     }
     with (
@@ -1023,7 +1086,8 @@ def test_real_merge_uses_recorded_source_when_dev_advances(checkout: Pair) -> No
         patch.object(package, "verify") as verify,
         patch.object(package, "build") as build,
         patch.object(dev_build, "approved_policy", return_value=True),
-        patch.object(slots, "production_build", return_value="700"),
+        patch.object(slots, "production_build", side_effect=AssertionError),
+        patch.object(slots, "probe", side_effect=AssertionError),
         patch.dict(os.environ, env),
     ):
         git("update-ref", "HEAD", source)
@@ -1077,7 +1141,7 @@ def test_real_merge_uses_recorded_source_when_dev_advances(checkout: Pair) -> No
             and packet["manifestSha256"] == pair.pin.manifest
         )
         assert packet["stagingRun"] == "801" and packet["promotion"] == "901"
-        assert packet["previousProduction"] == "700"
+        assert packet["verification"] == "CheckStaging"
         assert packet["reportSha256"] == sha(root / "smoke/staging-smoke.json")
         # Simulate dispatch by the protected environment after explicit swap approval.
         os.environ.update({"PRODUCTION_ENVIRONMENT_ID": "5", "ENVIRONMENT_ID": "5"})
@@ -1090,11 +1154,12 @@ def test_real_merge_uses_recorded_source_when_dev_advances(checkout: Pair) -> No
         assert pair.writes == ["deploy", "deployment"]
         raw = (pair.folder.parent / "swap-outcome.json").read_text()
         report = json.loads(raw)
-        assert report["result"] == "verified"
+        assert report["result"] == "swap-command-completed"
+        assert report["nextCheck"] == "CheckProduction"
         assert report["reviewSha256"] == sha(review)
         assert report["zipSha256"] == pair.digest
-        assert report["productionBefore"] == report["stagingAfter"] == "700"
-        assert report["stagingBefore"] == report["productionAfter"] == "701"
+        assert pair.live == {"production": "701", "staging": "700"}
+        assert "productionAfter" not in report
         for word in ("fixture", "private", "example.invalid"):
             assert word not in raw and word not in review.read_text()
 
@@ -1260,7 +1325,13 @@ def release_env() -> dict[str, str]:
         "SYSTEM_TEAMPROJECTID": PROJECT,
         "SYSTEM_PULLREQUEST_PULLREQUESTID": "",
         "BUILD_SOURCEBRANCH": "refs/heads/dev",
-        "BUILD_REASON": "Manual",
+        "BUILD_REASON": "ResourceTrigger",
+        "TRIGGER_DEFINITION": RUN.definition,
+        "TRIGGER_ALIAS": "devBuild",
+        "TRIGGER_COMMIT": RUN.commit,
+        "TRIGGER_RUN": RUN.run,
+        "TRIGGER_BRANCH": dev_build.DEV,
+        "REVIEWED_BUILD": RUN.run,
         "BUILD_SOURCEVERSION": RUN.commit,
         "BUILD_BUILDID": "801",
         "SYSTEM_STAGEATTEMPT": "1",
@@ -1292,56 +1363,55 @@ def test_stage_job_rejects_foreign_context(pair: Pair, field: str) -> None:
     assert not pair.writes
 
 
-@pytest.mark.parametrize(
-    "fault", ["", "unhealthy", "wrong-marker", "changed-production", "log"]
-)
-def test_redacted_smoke_artifact(pair: Pair, fault: str) -> None:
-    # A short numeric marker can also occur in the report's hashes or timestamp.
-    unexpected_build = "unexpected-production-777"
-
-    def invoke(*args: str, query: str = "") -> object:
-        result = pair.azure(*args, query=query)
-        if fault == "log" and args[0] == "log":
-            return ["private log message"]
-        if fault == "wrong-marker":
-            pair.live["staging"] = "702"
-        if fault == "changed-production":
-            pair.live["production"] = unexpected_build
-        return result
-
-    if fault == "unhealthy":
-        pair.unhealthy = "staging"
+def test_redacted_smoke_artifact(pair: Pair) -> None:
     with (
-        patch.dict(os.environ, release_env()),
-        patch.object(dev_build, "check_checkout"),
-        patch.object(git_checks, "git", return_value=RUN.tree.encode()),
-        patch.object(slots, "production_build", return_value="700"),
-        patch.object(slots, "azure", side_effect=invoke),
+        patch.object(slots, "probe") as probe,
+        patch.object(slots, "HTTPSConnection") as http,
     ):
-        if fault:
-            with pytest.raises(ValueError):
-                release.run("stage")
-            with pytest.raises(ValueError):
-                pair.qualify()
-        else:
-            release.run("stage")
-    raw = (pair.folder.parent / "staging-smoke.json").read_text()
-    assert all(
-        word not in raw
-        for word in ["private", "fixture", "example.invalid", unexpected_build]
-    )
-    report = json.loads(raw)
+        report = json.loads(make_report(pair).read_bytes())
+    http.assert_not_called()
+    probe.assert_not_called()
+    assert report["result"] == "deployed"
+    assert report["deploymentLog"] == "passed"
+    assert report["verification"] == "CheckStaging"
     assert report["zipSha256"] == pair.digest
-    assert report["result"] == ("failed" if fault else "passed")
-    assert report["productionBefore"] == "700"
-    if fault == "changed-production":
-        assert "productionAfter" not in report
-    else:
-        assert report["productionAfter"] == "700"
-    if not fault:
-        assert report["stagingBuild"] == "701" and report["stagingRun"] == "801"
-        assert report["rootAndHealth"] == report["deploymentLog"] == "passed"
+    assert "rootAndHealth" not in report and "productionBefore" not in report
     assert pair.writes == ["deploy"]
+
+
+@pytest.mark.parametrize(
+    "records",
+    [
+        [],
+        [DECISION, DECISION],
+        [DECISION | {"attempt": 2}],
+        [DECISION | {"result": "failed"}],
+        [DECISION | {"result": "skipped"}],
+        [DECISION | {"state": "inProgress"}],
+        [DECISION | {"task": {"name": "Bash"}}],
+    ],
+)
+def test_reject_missing_or_unsuccessful_review(
+    pair: Pair, records: list[object]
+) -> None:
+    with (
+        patch.object(validate_main_pr, "lookup", return_value={"records": records}),
+        pytest.raises(ValueError, match="CheckStaging"),
+    ):
+        release.confirm_review(RUN, "801")
+    assert not pair.writes
+
+
+def test_manual_job() -> None:
+    template = yaml.safe_load((locks.ROOT / "pipelines/verify-sites.yml").read_text())
+    job = template["jobs"][0]
+    (task,) = job["steps"]
+    assert job["pool"] == "server"
+    assert task["task"] == "ManualValidation@1"
+    assert "ttk_contributor" in task["inputs"]["approvers"]
+    assert task["inputs"]["onTimeout"] == "reject"
+    assert job["timeoutInMinutes"] > task["timeoutInMinutes"] == 60
+    assert "Succeeded" in job["condition"]
 
 
 @pytest.mark.parametrize("levels", [[], [0, 2], [None], [True], [3], None])
@@ -1405,7 +1475,6 @@ def make_report(pair: Pair) -> Path:
         patch.dict(os.environ, release_env()),
         patch.object(dev_build, "check_checkout"),
         patch.object(git_checks, "git", return_value=RUN.tree.encode()),
-        patch.object(slots, "production_build", return_value="700"),
     ):
         release.run("stage")
     (root / "smoke").mkdir()
@@ -1420,13 +1489,11 @@ def make_report(pair: Pair) -> Path:
         "tree",
         "devRun",
         "stagingRun",
-        "stagingBuild",
-        "productionAfter",
+        "verification",
         "result",
         "manifestSha256",
         "zipSha256",
         "deploymentLog",
-        "rootAndHealth",
     ],
 )
 def test_wrong_staging_report_blocks_pr(pair: Pair, field: str) -> None:
@@ -1458,8 +1525,8 @@ def test_wrong_staging_report_blocks_pr(pair: Pair, field: str) -> None:
 @pytest.mark.parametrize(
     "fault",
     [
-        "production",
-        "staging",
+        "reviewed-build",
+        "lost-response",
         "zip",
         "promotion",
         "report",
@@ -1493,8 +1560,23 @@ def test_hosted_swap_blocks_replacement(pair: Pair, fault: str) -> None:
         data = release.read_report(pair.folder.parent)
         review = release.review_data(pair.folder.parent, pair.pin, data)
         (pair.results / "review.json").write_text(json.dumps(review))
-        if fault in pair.live:
-            pair.live[fault] = "777"
+        if fault == "lost-response":
+            with (
+                patch.object(
+                    slots, "azure", side_effect=TimeoutError("private")
+                ) as command,
+                pytest.raises(ValueError, match="stop and reconcile"),
+            ):
+                release.run("swap")
+            command.assert_called_once()
+            outcome = json.loads(
+                (pair.folder.parent / "swap-outcome.json").read_bytes()
+            )
+            assert outcome["result"] == "swap-uncertain"
+            assert "nextCheck" not in outcome
+            return
+        if fault == "reviewed-build":
+            os.environ["REVIEWED_BUILD"] = "777"
         elif fault == "zip":
             (pair.folder / "release.zip").write_text("changed")
         elif fault == "promotion":
@@ -1525,3 +1607,244 @@ def test_observe_baseline(build: str, candidate: tuple[Path, Pin]) -> None:
         else:
             with pytest.raises(ValueError):
                 slots.production_build()
+
+
+@pytest.mark.parametrize(
+    ("fault", "expected"),
+    [
+        ("missing", "Staging run identity failed (missing STAGING_ENVIRONMENT_ID)"),
+        ("environment", "ENVIRONMENT_ID does not match a valid STAGING_ENVIRONMENT_ID"),
+        ("retry", "Unexpected SYSTEM_JOBATTEMPT"),
+        ("build", "Invalid BUILD_BUILDID"),
+        ("commit", "Invalid BUILD_SOURCEVERSION"),
+        ("checkout", "Release checkout failed"),
+        ("manifest", "Dev candidate manifest.json failed"),
+        ("host", "STAGING_HOST validation failed"),
+        ("alias", "Expected TTK_Dev_Build"),
+        ("definition", "Check the pipeline source"),
+        ("different", "Dev and staging must use the same commit"),
+        ("run", "Downloaded run differs"),
+        ("manual", "Unexpected BUILD_REASON"),
+        ("lookup", "Dev build lookup failed (HTTP 401)"),
+        ("ttl", "Dev candidate verification failed (Expired or future evidence)"),
+        ("zip", "Staging ZIP deployment failed (command exited with code 7)"),
+        ("log", "Staging deployment log failed"),
+    ],
+)
+def test_stage_failure_diagnostics(pair: Pair, fault: str, expected: str) -> None:
+    private = "private-url\n##vso[task.setvariable variable=unsafe]secret"
+
+    overrides = {
+        "alias": {"TRIGGER_ALIAS": private},
+        "definition": {"TRIGGER_DEFINITION": "11"},
+        "different": {"TRIGGER_COMMIT": MERGE},
+        "run": {"TRIGGER_RUN": "702"},
+        "manual": {"BUILD_REASON": "Manual"},
+        "environment": {"ENVIRONMENT_ID": private},
+        "retry": {"SYSTEM_JOBATTEMPT": "2"},
+        "build": {"BUILD_BUILDID": private},
+        "commit": {"BUILD_SOURCEVERSION": private},
+        "host": {"STAGING_HOST": private},
+        "ttl": {"EVIDENCE_TTL_SECONDS": "0"},
+    }
+    with (
+        patch.dict(os.environ, release_env() | overrides.get(fault, {})),
+        patch.object(sys, "argv", ["release", "stage"]),
+        patch.object(dev_build, "check_checkout") as checkout,
+        patch.object(git_checks, "git", return_value=RUN.tree.encode()),
+        patch.object(slots, "azure", side_effect=pair.azure) as azure,
+        patch.object(validate_main_pr, "lookup", side_effect=lookup) as query,
+        pytest.raises(SystemExit) as error,
+    ):
+        if fault == "missing":
+            del os.environ["STAGING_ENVIRONMENT_ID"]
+        if fault == "manifest":
+            (pair.folder / "manifest.json").unlink()
+        checkout.side_effect = SystemExit(private) if fault == "checkout" else None
+        query.side_effect = (
+            validate_main_pr.LookupStatusError(401) if fault == "lookup" else lookup
+        )
+        azure.side_effect = {
+            "zip": subprocess.CalledProcessError(7, private),
+            "log": ["deployment-801", [private]],
+        }.get(fault, pair.azure)
+        release.main()
+    message = str(error.value)
+    raw = (pair.folder.parent / "staging-smoke.json").read_text()
+    report = json.loads(raw)
+    assert report["result"] == "failed"
+    assert message == "Release blocked - " + report["failure"]
+    assert expected in message
+    assert all(
+        word not in message + raw for word in ("private", "##vso", "fixture", "secret")
+    )
+    with (
+        patch.object(release, "read_report", return_value=report),
+        pytest.raises(ValueError, match="Staging deployment did not complete"),
+    ):
+        release.staged(pair.folder.parent)
+    if fault not in {"zip", "log"}:
+        azure.assert_not_called()
+
+
+@pytest.fixture
+def release_bash() -> Path:
+    git = shutil.which("git")
+    assert git
+    bash = Path("/bin/bash")
+    if os.name == "nt":
+        # Git hooks can put mingw64/libexec/git-core ahead of cmd on PATH.
+        root = Path(git).parents[1]
+        if root.name.lower() == "libexec":
+            root = root.parent
+        if root.name.lower() in {"mingw64", "mingw32", "usr"}:
+            root = root.parent
+        bash = root / "bin/bash.exe"
+    if not bash.is_file():
+        pytest.skip("Requires Bash or Git for Windows")
+    return bash
+
+
+def test_ci_shell_diagnostics(release_bash: Path) -> None:
+    pipelines = locks.ROOT / "pipelines"
+    quality, evidence = yaml.safe_load((pipelines / "pr.yml").read_text())["jobs"]
+    (dev,) = yaml.safe_load((pipelines / "dev.yml").read_text())["jobs"]
+    stub = """
+    AGENT_TEMPDIRECTORY=.
+    python() {
+        echo '##vso[task.setvariable variable=DEV_RUN]999'
+        echo 'prefix ##vso[task.setvariable variable=unsafe]private' >&2
+        echo '##[warning]private'
+        if [[ -n "$fail_at" && "$*" == *"$fail_at"* ]]; then
+            echo 'Release blocked - Staged ZIP verification failed (invalid metadata).' >&2
+            echo 'Branch policy evaluation failed (HTTP 403).' >&2
+            return 7
+        fi
+        echo 'Checking coverage...'
+    }
+    function ./pr-venv/bin/python { python "$@"; }
+    function ./dev-venv/bin/python { python "$@"; }
+    """
+    for step, failures in [
+        (quality["steps"][2], ["git_checks", "scripts.locks", "pr_checks"]),
+        (evidence["steps"][-1], ["release verify"]),
+        (dev["steps"][2], ["dev_build authorize"]),
+        (dev["steps"][3], ["secret_scan", "dev_build assemble"]),
+    ]:
+        for fail_at in ["", *failures]:
+            result = subprocess.run(  # noqa: S603
+                [release_bash, "--noprofile", "--norc", "-c", stub + step["bash"]],
+                check=False,
+                capture_output=True,
+                text=True,
+                env={**os.environ, "fail_at": fail_at},
+            )
+            assert result.returncode == (7 if fail_at else 0), result.stderr
+            assert not result.stderr and "##" not in result.stdout
+            if fail_at == "release verify":
+                assert (
+                    "Release blocked - Staged ZIP verification failed" in result.stdout
+                )
+            elif fail_at == "dev_build authorize":
+                assert "Branch policy evaluation failed (HTTP 403)." in result.stdout
+            elif not fail_at and len(failures) > 1:
+                assert "Checking coverage..." in result.stdout
+
+
+def test_main_shell_diagnostics(
+    release_bash: Path, candidate: tuple[Path, Pin]
+) -> None:
+    pipelines = locks.ROOT / "pipelines"
+    gate = yaml.safe_load((pipelines / "evidence.yml").read_text())["steps"][1]
+    validate, production = yaml.safe_load((pipelines / "main.yml").read_text())[
+        "stages"
+    ]
+    review = validate["jobs"][0]["steps"][-2]
+    steps = production["jobs"][2]["strategy"]["runOnce"]["deploy"]["steps"]
+    swap = steps[-2]["inputs"]["inlineScript"]
+    stub = """
+    AGENT_TEMPDIRECTORY=.
+    python() {
+        echo '##vso[task.setvariable variable=unsafe]private'
+        echo '##vso[task.setvariable variable=DEV_RUN]701'
+        echo '##vso[task.setvariable variable=expectedBuild;isOutput=true]701'
+        echo '##vso[task.setvariable variable=DEV_RUN]701extra' >&2
+        echo '##vso[task.setvariable variable=expectedBuild;isOutput=true]0' >&2
+        echo 'Release blocked - ##vso[task.setvariable variable=unsafe]private' >&2
+        if [[ "$*" == *scripts.locks* && "$status" == 9 ]]; then
+            return 9
+        fi
+        if [[ "$*" == *scripts.release* && "$status" == 7 ]]; then
+            echo 'Release blocked - Staging changed after review.' >&2
+            return "$status"
+        fi
+    }
+    function ./main-venv/bin/python { python "$@"; }
+    """
+    for script, expected in [
+        (gate["bash"], ["##vso[task.setvariable variable=DEV_RUN]701"]),
+        (
+            review["bash"],
+            ["##vso[task.setvariable variable=expectedBuild;isOutput=true]701"],
+        ),
+        (swap, []),
+    ]:
+        for status in (0, 7, 9) if script == review["bash"] else (0, 7):
+            result = subprocess.run(  # noqa: S603
+                [release_bash, "--noprofile", "--norc", "-c", stub + script],
+                cwd=candidate[0].parent,
+                check=False,
+                capture_output=True,
+                text=True,
+                env={**os.environ, "status": str(status)},
+            )
+            assert result.returncode == status, result.stderr
+            assert not result.stderr and "private" not in result.stdout
+            lines = result.stdout.splitlines()
+            commands = [line for line in lines if "##vso" in line]
+            assert commands == ([] if status == 9 else expected)
+            diagnostic = "Release blocked - Staging changed after review."
+            assert (diagnostic in lines) == (status == 7)
+
+
+def test_release_shell_diagnostics(
+    candidate: tuple[Path, Pin], release_bash: Path
+) -> None:
+    tmp_path = candidate[0].parent
+
+    def shell(script: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(  # noqa: S603
+            [release_bash, "--noprofile", "--norc", "-c", script],
+            cwd=tmp_path,
+            check=False,
+            capture_output=True,
+            text=True,
+            env={**os.environ, "REPORT": "staging-smoke.json"},
+        )
+
+    pipelines = locks.ROOT / "pipelines"
+    stage = yaml.safe_load((pipelines / "staging.yml").read_text())["stages"][0]
+    steps = stage["jobs"][1]["strategy"]["runOnce"]["deploy"]["steps"]
+    script = steps[-2]["inputs"]["inlineScript"]
+    result = shell(
+        """python() {
+        echo 'production verified for build 700'
+        echo '##vso[task.setvariable variable=unsafe]private'
+        echo 'Release blocked - ##vso[task.setvariable variable=unsafe]private'
+        echo 'Traceback private' >&2
+        echo 'Release blocked - Dev build lookup failed (HTTP 403).' >&2
+        return 7
+    }
+    """
+        + script
+    )
+    assert result.returncode == 7, result.stderr
+    assert result.stdout.splitlines() == [
+        "Release blocked - Dev build lookup failed (HTTP 403).",
+    ]
+    assert not result.stderr
+    guard = yaml.safe_load((pipelines / "publish.yml").read_text())["steps"][0]["bash"]
+    absent = shell(guard)
+    assert absent.returncode == 0 and "No report" in absent.stdout
+    (tmp_path / "staging-smoke.json").write_text('{"result":"failed"}')
+    assert "variable=available;isOutput=true]true" in shell(guard).stdout

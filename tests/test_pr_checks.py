@@ -32,7 +32,9 @@ def test_pr_pipeline() -> None:
     assert checkout["checkout"] == "self" and checkout["fetchDepth"] == 0
     assert checkout["clean"] and not checkout["persistCredentials"]
     assert python["inputs"]["versionSpec"] == "3.12"
-    assert checks["target"] == {"commands": "restricted", "settableVariables": "none"}
+    for step in (checks, gate["steps"][-1]):
+        assert step["target"] == {"commands": "restricted"}
+        assert not step.get("continueOnError")
     script = checks["bash"]
     commands = [
         "set -euo pipefail",

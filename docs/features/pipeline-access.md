@@ -1,7 +1,10 @@
 # Review pipeline access for ttk_contributor
 
 Azure DevOps administrators use this offline review before enabling releases.
-Contributors can view builds and queue **TTK Staging** once protected.
+Contributors can view builds. The existing queue permission for staging does
+not authorize a manual deployment. Only the Dev completion trigger qualifies.
+Verify the project-scoped `ttk_contributor` group can act on the
+[VPN checks](vpn-release-checks.md) in both pipelines.
 Keep the explicit deployment approvals separate. Only a member of
 `TTK_Maintainers` can satisfy the PR vote, including on their own PR.
 Neither role grants permission to edit pipelines or administer checks.
@@ -14,7 +17,10 @@ Neither role grants permission to edit pipelines or administer checks.
 2. Record effective access for each member and the three resource checks using
    the [runbook example](../operations/release-runbook.md#configure-swap-approval-9c).
    Keep each redacted JSON file outside Git. Pass the staging deployment ID
-   as `--staging-definition`. Include the shared `thread-slots` lock.
+   as `--staging-definition`. Use the numeric ID of `ttk-staging` for
+   `--staging-environment` and of `ttk-production` for `--environment`.
+   Use those dedicated environment names as the JSON keys. Keep
+   `thread-production` as the service connection. Include the shared `thread-slots` lock.
 3. From the repo root, run the following with the project interpreter.
    The example uses synthetic IDs and the runbook fixture saved as `review.json`.
 

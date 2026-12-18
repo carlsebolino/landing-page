@@ -10,6 +10,7 @@ from pathlib import Path
 from zipfile import ZipFile
 
 from scripts import git_checks, locks, package, validate_main_pr
+from scripts.diagnostics import CheckFailure
 
 FILES = ("release.zip", "runtime.cdx.json", "tests.xml", "summary.md")
 MANIFEST = "manifest.json"
@@ -17,7 +18,7 @@ MANIFEST = "manifest.json"
 
 def sha(path: Path) -> str:
     if path.is_symlink() or not path.is_file() or not path.stat().st_size:
-        raise ValueError("Missing or unsafe release file")
+        raise CheckFailure("Missing or unsafe release file")
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
@@ -36,10 +37,10 @@ class Run:
             validate_main_pr.identifier(value)
         for value in (self.definition, self.run):
             if not re.fullmatch("[1-9][0-9]*", value):
-                raise ValueError("Expected an explicit pipeline and run ID")
+                raise CheckFailure("Expected an explicit pipeline and run ID")
         for value in (self.commit, self.tree):
             if not re.fullmatch("[0-9a-f]{40}", value) or value == "0" * 40:
-                raise ValueError("Missing Git identity")
+                raise CheckFailure("Missing Git identity")
 
     @classmethod
     def configured(cls, run: str, commit: str, tree: str) -> "Run":
@@ -63,7 +64,7 @@ def _release_files(folder: Path, run: Run) -> dict[str, object]:
         or component["name"] != "release.zip"
         or component["hashes"] != [{"alg": "SHA-256", "content": hashes["release.zip"]}]
     ):
-        raise ValueError("Inventory does not describe the pinned ZIP")
+        raise CheckFailure("Inventory does not describe the pinned ZIP")
     return {
         **asdict(run),
         "version": f"dev-{run.run}",
@@ -101,10 +102,10 @@ def _manifest(folder: Path, expected: str) -> tuple[dict[str, object], datetime]
         or path.is_symlink()
         or not path.is_file()
     ):
-        raise ValueError("Untrusted candidate or manifest")
+        raise CheckFailure("Untrusted candidate or manifest")
     raw = path.read_bytes()
     if hashlib.sha256(raw).hexdigest() != expected:
-        raise ValueError("Untrusted candidate or manifest")
+        raise CheckFailure("Untrusted candidate or manifest")
     data = json.loads(raw)
     if not isinstance(data, dict):
         raise TypeError("Invalid manifest")
@@ -118,9 +119,9 @@ def verify(folder: Path, run: Run, expected: str, max_age: timedelta) -> str:
     """Expected digest and identity must come from protected records outside the ZIP."""
     data, created = _manifest(folder, expected)
     if not timedelta(0) <= datetime.now(UTC) - created < max_age:
-        raise ValueError("Expired or future evidence")
+        raise CheckFailure("Expired or future evidence")
     if data != evidence(folder, run):
-        raise ValueError("Run, lock or release evidence mismatch")
+        raise CheckFailure("Run, lock or release evidence mismatch")
     return sha(folder / "release.zip")
 
 
@@ -128,7 +129,7 @@ def verify_retained(folder: Path, run: Run, expected: str) -> None:
     """Check an archived release against its original protected pin, never for CI."""
     data, created = _manifest(folder, expected)
     if created > datetime.now(UTC):
-        raise ValueError("Future release evidence")
+        raise CheckFailure("Future release evidence")
     # Its pinned manifest records the old locks. Today's locks and CI TTL apply
     # only to new candidates, not to the previous production release.
     archived = data.pop("locks", None)
@@ -141,13 +142,13 @@ def verify_retained(folder: Path, run: Run, expected: str) -> None:
         )
         or data != _release_files(folder, run)
     ):
-        raise ValueError("Retained release evidence mismatch")
+        raise CheckFailure("Retained release evidence mismatch")
     with ZipFile(folder / "release.zip") as archive:
         if (
             archive.namelist().count(package.MARKER) != 1
             or archive.read(package.MARKER) != (run.run + "\n").encode()
         ):
-            raise ValueError("Wrong retained build marker")
+            raise CheckFailure("Wrong retained build marker")
 
 
 def confirm_build(run: Run, *, staging_run: str | None = None) -> None:
@@ -156,16 +157,16 @@ def confirm_build(run: Run, *, staging_run: str | None = None) -> None:
         number, definition, reason = (
             staging_run,
             os.environ["STAGING_DEFINITION_ID"],
-            "manual",
+            "resourceTrigger",
         )
         if number == run.run or definition == run.definition:
-            raise ValueError("Staging must be independent of dev CI")
+            raise CheckFailure("Staging must be independent of dev CI")
     if not all(re.fullmatch("[1-9][0-9]*", value) for value in (number, definition)):
-        raise ValueError("Invalid pipeline or run ID")
+        raise CheckFailure("Invalid pipeline or run ID")
     org = os.environ["VALIDATOR_ORGANIZATION"]
     token = os.environ["SYSTEM_ACCESSTOKEN"]
     if not re.fullmatch("[A-Za-z0-9][A-Za-z0-9-]*", org) or not token.strip():
-        raise ValueError("Invalid build lookup settings")
+        raise CheckFailure("Invalid build lookup settings")
     build = validate_main_pr.lookup(
         f"/{org}/{run.project}/_apis/build/builds/{number}?api-version=7.1", token
     )
@@ -179,9 +180,15 @@ def confirm_build(run: Run, *, staging_run: str | None = None) -> None:
         and build["definition"]["id"] == int(definition)
         and build["status"] == "completed"
         and build["result"] == "succeeded"
-        and build["reason"] == reason
         and build["sourceBranch"] == "refs/heads/dev"
-        and build["sourceVersion"] == run.commit
         and not build.get("deleted")
     ):
-        raise ValueError("No eligible exact pipeline run")
+        raise CheckFailure(
+            "Expected a successful run for the approved dev branch and pipeline"
+        )
+    if build["reason"] != reason:
+        if staging_run is not None:
+            raise CheckFailure("Staging must start automatically from TTK_Dev_Build")
+        raise CheckFailure("Dev build must start automatically after merge into dev")
+    if build["sourceVersion"] != run.commit:
+        raise CheckFailure("Run source commit differs from the expected dev commit")

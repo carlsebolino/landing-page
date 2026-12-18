@@ -21,8 +21,8 @@ def check(
     if not isinstance(record, dict) or record.keys() != {
         "thread-slots",
         "ttk_contributor",
-        "staging",
-        "production",
+        "ttk-staging",
+        "ttk-production",
         "thread-production",
     }:
         raise ValueError("Require the member review and all three approval checks")
@@ -59,9 +59,9 @@ def check(
             "canManageOrBypassChecks": False,
         },
     )
-    for resource in ("staging", "production", "thread-production"):
+    for resource in ("ttk-staging", "ttk-production", "thread-production"):
         settings = record[resource]
-        staging = resource == "staging"
+        staging = resource == "ttk-staging"
         if not isinstance(settings, dict):
             raise TypeError("Expected a resource review")
         minutes = settings.get("timeoutMinutes")
@@ -79,7 +79,7 @@ def check(
         }
         if staging:
             expected["environmentId"] = staging_environment
-        elif resource == "production":
+        elif resource == "ttk-production":
             expected.update(environmentId=environment, exclusiveLock=True)
         require_match(settings, expected)
 

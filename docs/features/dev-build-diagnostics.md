@@ -5,7 +5,7 @@ protected dev build before it created a ZIP.
 
 ## How to use it
 
-Open the automatic **TTK Dev build** for the completed squash PR. In
+Open the automatic **TTK_Dev_Build** for the completed squash PR. In
 **BuildDev**, open **Confirm the completed dev PR and exact checkout**.
 Read the diagnostic above the shell exit code. On success the log shows
 `Confirmed completed dev PR for` followed by the build commit.
@@ -14,6 +14,14 @@ The merge query accepts HTTP 200 and 201. Both responses must identify
 exactly one PR for the build commit. If you see `Merge query failed (HTTP 201).`,
 check whether the run used an older revision of `scripts/dev_build.py`.
 The separate PR details and policy requests still require HTTP 200.
+
+If authorization passed, open the assembly task. Its
+[output filter](../operations/azure-pipelines.md#if-the-run-form-reports-taskvariablerestrictions)
+drops lines containing `#` to block Azure logging commands. Its diagnostic identifies
+quality checks, ZIP creation, scanning and inventory, startup probes or
+manifest generation. Use the first failed check to reproduce the issue
+locally. A later deployment failure belongs in the
+[release diagnostics guide](release-diagnostics.md).
 
 ## What can go wrong
 
@@ -40,5 +48,6 @@ must verify the hosted result separately.
 ## Where to change it
 
 See [Dev Build verification](../../scripts/dev_build.py), the
+[diagnostic formatter](../../scripts/diagnostics.py), the
 [shared Azure lookup](../../scripts/validate_main_pr.py) and the
 [pipeline definition](../../pipelines/dev.yml).

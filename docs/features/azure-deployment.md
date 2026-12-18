@@ -6,22 +6,27 @@ in an authorized sandbox. Azure enforcement is still unverified.
 
 ## How to use it
 
-1. Open a feature PR into `dev`. Wait for **TTK PR checks**, resolve comments
-   and obtain a maintainer vote. Squash merge. Record the **TTK Dev build** ID.
-2. Run **TTK Staging** on the same dev commit. For example, enter `701` as
-   `devRun` for successful dev run 701. Approve staging and check Home and
-   `/healthz` for build `701`. Production must be unchanged.
-3. Open dev → main. Obtain fresh checks and a maintainer vote. Complete by
-   Basic merge. **TTK Main promotion** retests the same ZIP. Review the
-   evidence, approve both production checks and verify both slots.
+1. Open a feature PR into `dev`. Pass **TTK_PR_Checks**, resolve comments,
+   obtain a maintainer vote and squash merge.
+2. Wait for **TTK_Dev_Build** to start **TTK_Staging** automatically.
+   Follow the [VPN checklist](vpn-release-checks.md) to approve deployment on `ttk-staging`
+   and confirm both websites. No build number entry or ZIP upload is needed.
+3. After staging succeeds, open dev → main. Obtain fresh checks and a
+   maintainer vote. Complete by Basic merge. **TTK_Main_Promotion** retests
+   the same ZIP. Review the evidence, approve `ttk-production` and the `thread-production` connection and
+   follow the VPN prompts before and after the swap.
 
 ## What can go wrong
 
 If **Confirm the completed dev PR and exact checkout** fails, use the
 [Dev Build diagnostics](dev-build-diagnostics.md) to identify the failed check.
 
-A stale report or replaced staging build blocks promotion. Restage and validate
-again. If the swap result is uncertain, pause both pipelines and follow
+For a failed staging job, main PR evidence check or promotion, start with
+[release diagnostics](release-diagnostics.md).
+
+A stale report or replaced staging build blocks promotion. Stop and arrange
+a fresh reviewed Dev build if necessary. If the swap result is uncertain,
+pause both pipelines and follow
 [recovery](../operations/release-runbook.md#rehearse-recovery-9a).
 
 ## How to verify it

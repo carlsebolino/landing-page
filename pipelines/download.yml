@@ -1,4 +1,4 @@
-# DEV_RUN is the explicit staging input or the run from verified staging evidence.
+# DEV_RUN is the triggering Dev run or the run from verified staging evidence.
 steps:
   - task: DownloadPipelineArtifact@2
     inputs:

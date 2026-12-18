@@ -13,14 +13,19 @@ steps:
       artifactName: staging-smoke
       targetPath: $(Agent.TempDirectory)/smoke
 
-  - bash: python -B -m scripts.release gate
+  - bash: |
+      set -euo pipefail
+      python -B -m scripts.release gate 2>&1 |
+        LC_ALL=C sed -nE '
+          /^Verified completed promotion PR [1-9][0-9]*\.$/p
+          /^##vso\[task\.setvariable variable=DEV_RUN\][1-9][0-9]*$/p
+          /^Release blocked - [A-Za-z0-9_ ,.()\/-]{1,240}$/p
+        '
     displayName: Verify the PR source, merge tree and both producing runs
     env:
       SYSTEM_ACCESSTOKEN: $(System.AccessToken)
       STAGING_RUN: $(smoke.BuildNumber)
     target:
       commands: restricted
-      settableVariables:
-        - DEV_RUN
 
   - template: download.yml

@@ -25,7 +25,7 @@ revision and leave sign-off open.
 1. Run `git rev-parse HEAD` and `git status --short --untracked-files=all`.
    Match the full SHA to the review and require empty status. Check that
    `git ls-files .githooks pipelines scripts/check.py` lists both hooks,
-   the four definitions and three YAML templates and the check runner.
+   the four definitions and five YAML templates and the check runner.
 2. Follow [PowerShell setup](#optional-powershell-setup-and-launch) or
    [Linux setup](#linux-setup). Expect matching installed pins and a clean
    `pip check`. Use the new environment's Python for the remaining commands.
@@ -260,7 +260,7 @@ together. Stop on a checksum mismatch.
 
 Developers can disable or edit local hooks. Azure Repos must independently protect
 `dev` and `main` against direct and force pushes, deletion and unauthorized bypass.
-Require a `TTK_Maintainers` vote, resolved comments and fresh TTK PR checks.
+Require a `TTK_Maintainers` vote, resolved comments and fresh TTK_PR_Checks.
 A maintainer may explicitly approve their own PR. Check the
 [reviewer rules](../operations/branch-governance.md#reviewer-decisions).
 Only same-repository dev can promote to main with matching staging evidence.

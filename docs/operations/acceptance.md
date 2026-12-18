@@ -1,10 +1,118 @@
 # Release implementation and acceptance record
 
-**17 December 2026 · Local review only. Keep rollout disabled.**
+**18 December 2026 · Local review only. Keep rollout disabled.**
 Of the [25 acceptance criteria](#acceptance-criteria-in-original-order),
 8 are verified locally, 17 are unverified and 0 have a demonstrated failure.
 The outstanding scenarios are 1, 3, 8–15 and 17–23. An expected rejection
 counts as a passing test only when the unsafe action was actually blocked.
+
+## Dedicated deployment environments on 18 December 2026
+
+Windows CPython 3.12.10 on `dev-frontend` at
+`73222d87bcafc8286277a021f3d115a659ebf90a` with local pipeline naming,
+form compatibility, deployment YAML, access checker, test and guide changes.
+Use `.\.venv\Scripts\python.exe` for `python` from the project root.
+
+- `python -m pytest -q tests/test_production_checks.py tests/test_slot_preparation.py tests/test_release.py --tb=short`
+  exited 0 with 271 passes, including rejection of the previous environment names.
+- `python scripts/check.py all` exited 0 with all eight checks passing,
+  531 tests, 98.48% application coverage and one pytest cache warning (WinError 5).
+
+The Azure administrator still needs to verify the [dedicated environment IDs](azure-pipelines.md#register-the-four-definitions),
+permissions, approvals and locks for `ttk-staging` and `ttk-production`.
+No Azure configuration or acceptance status changed.
+
+## PR and Dev form compatibility on 18 December 2026
+
+Windows, CPython 3.12.10, `dev-frontend` at
+`73222d87bcafc8286277a021f3d115a659ebf90a` with local pipeline naming and
+Main changes plus PR and Dev filters, shared evidence, tests and guides.
+Use `.\.venv\Scripts\python.exe` for `python` from the project root.
+
+| Command | Local result |
+| --- | --- |
+| `python -m pytest -q tests/test_pr_checks.py::test_pr_pipeline tests/test_dev_build.py::test_dev_pipeline tests/test_release.py::test_pipeline_run_form_compatibility tests/test_release.py::test_ci_shell_diagnostics tests/test_release.py::test_pipelines_pin_download_and_protected_swap --tb=short` | Exit 1 with five failures before updating PR and Dev. Exit 0 with five passes afterward. |
+| `python -m pytest -q tests/test_pr_checks.py tests/test_git_checks.py tests/test_validate_main_pr.py tests/test_branch_policies.py tests/test_dev_build.py tests/test_release.py --tb=short` | Exit 0, 350 passed. |
+| `python scripts/check.py all` | Exit 0 with PyPI access. All eight checks passed with 529 tests, 98.48% application coverage and one pytest cache permission warning (WinError 5). |
+
+Local tests checked all four YAML definitions and five templates. Git Bash
+simulations verified command filtering and error propagation. The PR and Dev
+changes are preventive. An Azure operator still needs to [check the run forms](azure-pipelines.md#if-the-run-form-reports-taskvariablerestrictions)
+and observe automatic validation and CI in the sandbox. No live run or
+acceptance status change occurred.
+
+## Main form compatibility on 18 December 2026
+
+Windows, CPython 3.12.10, `dev-frontend` at
+`73222d87bcafc8286277a021f3d115a659ebf90a` with uncommitted pipeline naming
+changes and the Main, evidence and PR YAML, tests and guides for this fix.
+Use `.\.venv\Scripts\python.exe` for `python` from the project root.
+
+| Command | Local result |
+| --- | --- |
+| `python -m pytest -q tests/test_release.py::test_pipelines_pin_download_and_protected_swap tests/test_release.py::test_main_shell_diagnostics tests/test_pr_checks.py::test_pr_pipeline --tb=short` | Exit 1 with three failures on the original YAML. Exit 0 with three passes after the change. |
+| `python -m pytest -q tests/test_release.py tests/test_pr_checks.py tests/test_slot_preparation.py tests/test_dev_build.py tests/test_package.py --tb=short` | Exit 0, 307 passed, including a further setup failure case. |
+| `python scripts/check.py all` | Exit 1 at the sandboxed PyPI audits. The network-enabled rerun exited 0. All eight checks passed with 527 tests, 98.48% application coverage and one pytest cache permission warning (WinError 5). |
+
+Git Bash simulations checked the build ID outputs, blocked unexpected
+variable commands and preserved failures. The Azure operator still needs
+to [validate the expanded Main definition](azure-pipelines.md#if-the-run-form-reports-taskvariablerestrictions)
+and check the run form without queuing a deployment. No Azure run or swap
+was attempted. No acceptance status changed.
+
+## Automatic staging and VPN reviews on 18 December 2026
+
+Local Windows CPython 3.12.10 on `dev-frontend` at
+`bfc1e869a9879be1279e0fb31c937653e852d42d` with uncommitted changes to
+the hosted pipeline definitions, review template, scripts, tests and documentation.
+Run the following from the project root with `.\.venv\Scripts\python.exe`
+in place of `python`.
+
+- `python -m pytest -q tests/test_release.py --tb=short` exited 0 with 186
+  tests before adding the lost-response case. The follow-up
+  `python -m pytest -q tests/test_release.py -k "swap_blocks_replacement or real_merge or review or manual_job" --tb=short`
+  exited 0 with 30 tests.
+- `python scripts/check.py all` initially exited 1 with 525 passing tests.
+  The connection test assumed deployment was the last job. It now selects
+  the deployment by name and checks the new template for connection access.
+  `python -m pytest -q tests/test_slot_preparation.py -k service_connections --tb=short`
+  exited 0. Pytest also reported a Windows cache permission warning.
+
+- With `$env:PYTEST_ADDOPTS='-p no:cacheprovider'` in the test process,
+  `python scripts/check.py all` exited 0. All eight checks passed, including
+  the 9 runtime and 57 development package audits, 526 tests, 98.48%
+  application coverage and isolated Flask startup.
+
+For scenarios 12 and 17–23, record the linked Dev and staging runs, both
+browser observations and the Azure decisions. Verify the exact
+[trigger, timeline and group settings](azure-pipelines.md#connect-dev-to-staging-once)
+in an authorized sandbox. Rehearse wrong versions, denied deployment access,
+rejected and expired checks, concurrent runs and an uncertain swap. A reviewer
+now checks live identity. Neither the deployment receipt nor swap command
+response certifies website health. Earlier automated probe evidence is historical.
+No Azure control or acceptance status was verified by the local changes.
+
+## Release diagnostics on 17 December 2026
+
+Local Windows CPython 3.12.10 on `dev-frontend` at
+`6cd5997726681a1fcbe7f54f57fd36613d79b487` with uncommitted changes to the
+release checks, publication template, tests and documentation. Use
+`.\.venv\Scripts\python.exe` for `python` in the repository root.
+
+| Command | Result |
+| --- | --- |
+| `python scripts/check.py all` | Exit 1 on the sandboxed PyPI audits. The network-enabled rerun exited 0. Both audits, 524 tests and isolated startup passed. Pytest reported a cache permission warning. |
+| `python -m pytest -q tests/test_release.py -k diagnostics --tb=short` | Exit 0, 20 passed on the final code. An earlier fixture hit denied access during pytest temporary directory cleanup. Reusing the disposable candidate directory resolved it. |
+| `python scripts/check.py coverage` | Exit 0 after adding two more identity cases. 526 tests passed and application coverage was 98.48%. |
+| `python -m ruff format --check .`, `python -m ruff check .`, `python -m mypy` | Exit 0 after correcting initial lint findings. |
+
+In a temporary directory with synthetic job variables and no staging
+environment ID, `python -B -m scripts.release stage` exited 1 as expected.
+The log and failed report both identified `missing STAGING_ENVIRONMENT_ID`.
+This exercise does not establish the cause of any hosted failure.
+An authorized operator still needs to verify [diagnostics](../features/release-diagnostics.md),
+failure publication and successful artifact retention in a sandbox. No live
+acceptance status changed.
 
 ## Staging form compatibility on 17 December 2026
 

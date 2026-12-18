@@ -1,0 +1,29 @@
+# Successful jobs must always publish. On failure keep available evidence only.
+parameters:
+  - name: artifact
+    type: string
+  - name: path
+    type: string
+
+steps:
+  - bash: |
+      set -euo pipefail
+      if [[ ! -L "$REPORT" && ( -d "$REPORT" || ( -f "$REPORT" && -s "$REPORT" ) ) ]]; then
+        echo "##vso[task.setvariable variable=available;isOutput=true]true"
+      else
+        echo "No report was produced. Check the first failed task."
+      fi
+    name: reportCheck
+    displayName: Check for partial ${{ parameters.artifact }} evidence
+    condition: failed()
+    target:
+      commands: restricted
+    env:
+      REPORT: $(Agent.TempDirectory)/${{ parameters.path }}
+
+  - task: PublishPipelineArtifact@1
+    displayName: Publish ${{ parameters.artifact }}
+    condition: or(succeeded(), and(failed(), eq(variables['reportCheck.available'], 'true')))
+    inputs:
+      targetPath: $(Agent.TempDirectory)/${{ parameters.path }}
+      artifact: ${{ parameters.artifact }}

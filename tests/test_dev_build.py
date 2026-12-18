@@ -22,6 +22,7 @@ from scripts import (
     validate_main_pr,
 )
 from scripts import dev_build as ci
+from scripts.diagnostics import failure_reason
 
 PROJECT = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 REPO = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
@@ -75,7 +76,7 @@ def test_dev_pipeline() -> None:
     assert "scripts.secret_scan install" in build["bash"]
     assert build["bash"].count("scripts.dev_build assemble") == 1
     for step in (authorize, build):
-        assert step["target"] == {"commands": "restricted", "settableVariables": "none"}
+        assert step["target"] == {"commands": "restricted"}
         assert not step.get("continueOnError")
     assert publish["task"] == "PublishPipelineArtifact@1"
     assert (
@@ -397,8 +398,8 @@ def test_safe_diagnostics(staging: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.delenv("VALIDATOR_ORGANIZATION")
     with pytest.raises(SystemExit, match="missing VALIDATOR_ORGANIZATION"):
         authorize(PR)
-    assert ci.failure_reason(KeyError("private")) == "missing required field"
-    assert ci.failure_reason(TimeoutError("private")) == "request timed out"
+    assert failure_reason(KeyError("private")) == "missing required field"
+    assert failure_reason(TimeoutError("private")) == "request timed out"
     assert not list(staging.iterdir())
 
 
@@ -471,8 +472,17 @@ def test_publish_only_verified_zip(staging: Path, failure: str) -> None:
         patch.object(package, "verify", side_effect=verify),
     ):
         if failure:
-            with pytest.raises(SystemExit):
+            with pytest.raises(SystemExit) as error:
                 ci.main()
+            messages = {
+                "checks": "Dev quality checks failed",
+                "build": "Dev ZIP build failed",
+                "scan": "Dev ZIP scan and inventory failed",
+                "startup": "Dev ZIP startup and probes failed",
+                "mutated": "Package changed",
+                "stale": "Approval does not match",
+            }
+            assert messages[failure] in str(error.value)
             assert not candidate.exists()
             assert ("build" in events) == (failure not in {"checks", "stale"})
             return

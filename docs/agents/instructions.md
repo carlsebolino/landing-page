@@ -63,7 +63,7 @@ Read and follow the [required folder structure](../application/architecture.md#r
 Branch from `dev` into short-lived `feature/*`, `fix/*`, `chore/*` or equivalent branches. Open PRs into `dev`; promote `dev` into `main` only through an approved PR. Keep `dev` and `main` protected. Do not directly push or force-push protected branches, bypass policies, auto-approve your own changes or delete long-lived branches. Prefer small focused commits and descriptive Conventional Commit messages when committing is authorized.
 
 Require one explicit `TTK_Maintainers` vote for every PR into these targets,
-resolved comments and fresh automatic TTK PR checks. A human maintainer may
+resolved comments and fresh automatic TTK_PR_Checks. A human maintainer may
 approve their own PR. Contributor membership alone is insufficient. Never
 approve on a person's behalf. Maintainers must inspect changes to pipelines,
 scripts, dependencies, test settings and governance. PR YAML can change itself.

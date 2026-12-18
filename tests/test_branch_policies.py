@@ -96,7 +96,7 @@ def test_cli(export_file: Path, monkeypatch: pytest.MonkeyPatch, branch: str) ->
         assert duplicate.value.code == 2
     rows[3]["settings"]["queueOnSourceUpdateOnly"] = True
     path.write_text(json.dumps(rows), encoding="utf-8")
-    with pytest.raises(SystemExit, match="TTK PR checks"):
+    with pytest.raises(SystemExit, match="TTK_PR_Checks"):
         policy.main()
     path.write_text("invalid", encoding="utf-8")
     with pytest.raises(SystemExit) as failure:
