@@ -100,7 +100,7 @@ stages:
                 - task: AzureCLI@2
                   displayName: Recheck the approved release and swap once
                   inputs:
-                    azureSubscription: InsightsEngineServiceConnection
+                    azureSubscription: InsightsEngineAzureServiceConnection
                     visibleAzLogin: false
                     scriptType: bash
                     scriptLocation: inlineScript

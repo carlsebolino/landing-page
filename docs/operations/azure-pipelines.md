@@ -17,7 +17,7 @@ CPython 3.12. An administrator must verify the actual repository and settings.
 [Branch rules](branch-policies.md) require a maintainer on every PR.
 The existing contributor queue permission is limited to staging. A manual
 queue cannot deploy. Use the automatic run. Keep the existing explicit deployment
-approvals on staging, production and the production connection. The PR vote
+approvals on staging, production and the shared connection. The PR vote
 grants no deployment or administration rights. See the
 [access review](../features/pipeline-access.md).
 
@@ -52,10 +52,9 @@ The four slot settings are `APP_RESOURCE_GROUP`, `APP_SERVICE_NAME`,
 The VPN prompts link to both hosts. Keep values identical across the two restricted groups. The
 pair digest detects drift. Set the evidence lifetime long enough for review
 and approval. It starts at dev assembly. Keep all group values non-secret.
-Under **Project settings → Service connections**, verify that TTK_Staging
-can use the Azure Resource Manager connection `InsightsEngineAzureServiceConnection`.
-Keep `InsightsEngineServiceConnection` separate for TTK_Main_Promotion. Verify the
-[scope of both identities](slot-preparation.md#separate-the-four-principals).
+Under **Project settings → Service connections**, restrict `InsightsEngineAzureServiceConnection`
+to TTK_Staging and TTK_Main_Promotion. Verify the
+[shared identity and runtime scopes](slot-preparation.md#separate-the-three-principals).
 
 ## Connect Dev to staging once
 

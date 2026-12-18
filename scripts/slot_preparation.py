@@ -53,10 +53,11 @@ def expected_sections(staging: str, production: str) -> dict[str, Section]:
     return {
         "staging": slot | {"host": staging, "trafficPercent": 0},
         "production": slot | {"host": production},
-        "thread-staging": connection
-        | {"pipelines": ["staging"], "grants": ["staging.deploy", "staging.logs"]},
-        "InsightsEngineServiceConnection": connection
-        | {"pipelines": ["promotion"], "grants": ["pair.swap"]},
+        "InsightsEngineAzureServiceConnection": connection
+        | {
+            "pipelines": ["staging", "promotion"],
+            "grants": ["staging.deploy", "staging.logs", "pair.swap"],
+        },
         "stagingProbe": denials,
         "warmupProbe": denials,
     }
@@ -80,8 +81,7 @@ def check(record: object, staging: str, production: str) -> list[str]:
         if name in {
             "staging",
             "production",
-            "thread-staging",
-            "InsightsEngineServiceConnection",
+            "InsightsEngineAzureServiceConnection",
         }:
             identity = section.get("principalId")
             if not isinstance(identity, str):

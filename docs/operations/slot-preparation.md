@@ -57,10 +57,10 @@ for Oryx, pip or rebuilds. Stop for packaging review if extraction alone fails.
 [WebJobs switches](https://learn.microsoft.com/en-us/azure/app-service/reference-app-settings#webjobs)
 do not control other workers. Disabling scheduling alone leaves manual starts possible.
 
-## Separate the four principals
+## Separate the three principals
 
-In **Project settings → Service connections**, use dedicated Azure Resource Manager
-connections with [workload identity federation](https://learn.microsoft.com/en-us/azure/devops/pipelines/library/connect-to-azure?view=azure-devops).
+In **Project settings → Service connections**, use one Azure Resource Manager
+connection with [workload identity federation](https://learn.microsoft.com/en-us/azure/devops/pipelines/library/connect-to-azure?view=azure-devops).
 Restrict pipeline permissions individually. Disable open access and protect
 definition edits and service connection checks outside YAML. Grant no connection
 to PRs, dev CI or main validation. Verify the principal object IDs, effective
@@ -68,8 +68,7 @@ role assignments including inherited groups, and data-plane permissions.
 
 | Principal | Allowed access |
 | --- | --- |
-| `InsightsEngineAzureServiceConnection` | [Staging pipeline](../../pipelines/staging.yml) only. Deploy to the staging resource and read its deployment logs. No swap, production upload, secrets or role changes. |
-| `InsightsEngineServiceConnection` | Approved production stage of [promotion](../../pipelines/main.yml) only. Swap this pair under external checks. No direct uploads or configuration changes. |
+| `InsightsEngineAzureServiceConnection` | Allow only [staging](../../pipelines/staging.yml) and [promotion](../../pipelines/main.yml). Staging deploys and reads logs. Only approved promotion may swap. No direct production uploads or configuration changes. |
 | Staging runtime | Separate [slot managed identity](https://learn.microsoft.com/en-us/azure/app-service/overview-managed-identity). No production vault, data, messaging or job permissions. |
 | Production runtime | Its own managed identity. No deployment rights. No application data or job permissions needed today. |
 
@@ -85,13 +84,13 @@ databases, storage and queues. Deny production access by identity and network.
 1. Mirror the restrictions on a disposable pair. Confirm the intended principals
    can perform their narrow operations and staging cannot upload to the target,
    swap, read target secrets or change access. Check unauthorized pipelines
-   cannot select either connection. Preserve sanitized permission decisions.
+   cannot select the shared connection. Preserve sanitized permission decisions.
 2. Use an isolated target with a synthetic record and a harmless job counter.
    With a separate test identity, prove both operations succeed and reset the
    sentinels. From the staging runtime identity, attempt the same write and job
    start. Require explicit authorization denials, unchanged data, no queued
    work and no executions in the audit trail. A timeout or missing target proves
-   nothing. Also check the deployment identities have no data or job access.
+   nothing. Also check the deployment identity has no data or job access.
 3. Repeat during a controlled sandbox warm-up. App Service can
    [apply target settings to source instances](https://learn.microsoft.com/en-us/azure/app-service/deploy-staging-slots#understand-what-happens-during-a-swap)
    before routing changes. Confirm the staging identity remains isolated even
@@ -116,10 +115,10 @@ grants. Empty lists mean confirmed absence. Use `null` for a confirmed absent
 setting. Omit unknown fields so the check fails. Only record `denied` for
 observed authorization denials backed by the corresponding audit events.
 
-Use `thread-staging` as the normalized section key for
-`InsightsEngineAzureServiceConnection` in the offline record. This keeps
-existing review files compatible with the checker. The YAML uses the actual
-connection name. This synthetic example is also the [test fixture](../../tests/test_slot_preparation.py).
+Record the shared connection once. Recheck older records against the actual
+principal and effective permissions. A shared principal cannot isolate swap
+rights by pipeline. Verify independent controls prevent staging from swapping
+before enabling deployment. This synthetic example is also the [test fixture](../../tests/test_slot_preparation.py).
 
 ```json
 {
@@ -139,15 +138,10 @@ connection name. This synthetic example is also the [test fixture](../../tests/t
     "WEBJOBS_STOPPED": "1", "WEBJOBS_DISABLE_SCHEDULE": "1",
     "jobFlagsSlotSpecific": true, "connectionStrings": [], "dataAndJobGrants": []
   },
-  "thread-staging": {
+  "InsightsEngineAzureServiceConnection": {
     "principalId": "33333333-3333-4333-8333-333333333333",
-    "auth": "workload-identity-federation", "pipelines": ["staging"],
-    "grants": ["staging.deploy", "staging.logs"]
-  },
-  "InsightsEngineServiceConnection": {
-    "principalId": "44444444-4444-4444-8444-444444444444",
-    "auth": "workload-identity-federation", "pipelines": ["promotion"],
-    "grants": ["pair.swap"]
+    "auth": "workload-identity-federation", "pipelines": ["staging", "promotion"],
+    "grants": ["staging.deploy", "staging.logs", "pair.swap"]
   },
   "stagingProbe": {"dataWrite": "denied", "jobStart": "denied", "sentinelsUnchanged": true},
   "warmupProbe": {"dataWrite": "denied", "jobStart": "denied", "sentinelsUnchanged": true}

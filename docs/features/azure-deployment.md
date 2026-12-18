@@ -13,7 +13,7 @@ in an authorized sandbox. Azure enforcement is still unverified.
    and confirm both websites. No build number entry or ZIP upload is needed.
 3. After staging succeeds, open dev → main. Obtain fresh checks and a
    maintainer vote. Complete by Basic merge. **TTK_Main_Promotion** retests
-   the same ZIP. Review the evidence, approve `ttk-production` and the `InsightsEngineServiceConnection` connection and
+   the same ZIP. Review the evidence, approve `ttk-production` and the `InsightsEngineAzureServiceConnection` connection and
    follow the VPN prompts before and after the swap.
 
 ## What can go wrong

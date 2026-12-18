@@ -35,13 +35,21 @@ LIVE = "live.example.invalid"
         ("staging", "connectionStrings", ["production"]),
         ("staging", "dataAndJobGrants", ["production.write"]),
         ("staging", "dataAndJobGrants", ["production.jobs.start"]),
-        ("thread-staging", "grants", ["staging.deploy", "staging.logs", "pair.swap"]),
-        ("thread-staging", "auth", "client-secret"),
-        ("InsightsEngineServiceConnection", "pipelines", ["promotion", "pr"]),
         (
-            "InsightsEngineServiceConnection",
+            "InsightsEngineAzureServiceConnection",
             "grants",
-            ["pair.swap", "production.deploy"],
+            ["staging.deploy", "staging.logs"],
+        ),
+        ("InsightsEngineAzureServiceConnection", "auth", "client-secret"),
+        (
+            "InsightsEngineAzureServiceConnection",
+            "pipelines",
+            ["staging", "promotion", "pr"],
+        ),
+        (
+            "InsightsEngineAzureServiceConnection",
+            "grants",
+            ["staging.deploy", "staging.logs", "pair.swap", "production.deploy"],
         ),
         ("stagingProbe", "dataWrite", "allowed"),
         ("stagingProbe", "jobStart", "timeout"),
@@ -68,9 +76,12 @@ def test_require_complete_evidence_and_separate_principals() -> None:
             else:
                 assert review.check(record | {name: missing}, STAGE, LIVE)
     record["production"]["principalId"] = record["staging"]["principalId"]
-    record["thread-staging"]["principalId"] = record["staging"]["principalId"]
-    record["InsightsEngineServiceConnection"]["principalId"] = "0" * 32
-    assert len(review.check(record, STAGE, LIVE)) == 3
+    record["InsightsEngineAzureServiceConnection"]["principalId"] = record["staging"][
+        "principalId"
+    ]
+    assert len(review.check(record, STAGE, LIVE)) == 2
+    record["InsightsEngineAzureServiceConnection"]["principalId"] = "0" * 32
+    assert len(review.check(record, STAGE, LIVE)) == 2
     del record["warmupProbe"]
     with pytest.raises(ValueError, match="sections"):
         review.check(record, STAGE, LIVE)
@@ -86,7 +97,7 @@ def test_reject_bad_host_pins(host: str) -> None:
 
 def test_service_connections_match_the_reviewed_deployment_jobs() -> None:
     pipelines = GUIDE.parents[2] / "pipelines"
-    staging_connection = "InsightsEngineAzureServiceConnection"
+    connection = "InsightsEngineAzureServiceConnection"
     for name in (
         "pr",
         "dev",
@@ -104,9 +115,7 @@ def test_service_connections_match_the_reviewed_deployment_jobs() -> None:
         source = json.dumps(definition)
         staging = name == "staging"
         production = name == "main"
-        assert "thread-staging" not in source
-        assert source.count(staging_connection) == int(staging)
-        assert source.count("InsightsEngineServiceConnection") == int(production)
+        assert source.count(connection) == int(staging or production)
         assert source.count('"azureSubscription"') == int(staging or production)
         if staging or production:
             stage = definition["stages"][-1]
@@ -121,9 +130,7 @@ def test_service_connections_match_the_reviewed_deployment_jobs() -> None:
                 for step in steps
                 if step.get("task") == "AzureCLI@2"
             ]
-            assert connections == [
-                staging_connection if staging else "InsightsEngineServiceConnection"
-            ]
+            assert connections == [connection]
 
 
 def run_cli(content: str) -> subprocess.CompletedProcess[str]:
