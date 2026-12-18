@@ -20,7 +20,7 @@ Neither role grants permission to edit pipelines or administer checks.
    as `--staging-definition`. Use the numeric ID of `ttk-staging` for
    `--staging-environment` and of `ttk-production` for `--environment`.
    Use those dedicated environment names as the JSON keys. Keep
-   `InsightsEngineServiceConnection` as the service connection. Include the shared `thread-slots` lock.
+   `InsightsEngineAzureServiceConnection` as the service connection. Include the shared `thread-slots` lock.
 3. From the repo root, run the following with the project interpreter.
    The example uses synthetic IDs and the runbook fixture saved as `review.json`.
 

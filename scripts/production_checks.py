@@ -23,7 +23,7 @@ def check(
         "ttk_contributor",
         "ttk-staging",
         "ttk-production",
-        "InsightsEngineServiceConnection",
+        "InsightsEngineAzureServiceConnection",
     }:
         raise ValueError("Require the member review and all three approval checks")
     if (
@@ -62,7 +62,7 @@ def check(
     for resource in (
         "ttk-staging",
         "ttk-production",
-        "InsightsEngineServiceConnection",
+        "InsightsEngineAzureServiceConnection",
     ):
         settings = record[resource]
         staging = resource == "ttk-staging"
@@ -85,6 +85,10 @@ def check(
             expected["environmentId"] = staging_environment
         elif resource == "ttk-production":
             expected.update(environmentId=environment, exclusiveLock=True)
+        else:
+            expected["allowedPipelines"] = sorted([definition, staging_definition])
+            del expected["branch"]
+            expected["branches"] = ["refs/heads/dev", "refs/heads/main"]
         require_match(settings, expected)
 
 

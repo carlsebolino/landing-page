@@ -767,7 +767,6 @@ def test_pipelines_pin_download_and_protected_swap() -> None:
     staging = pipeline("staging")
     main = pipeline("main")
     assert staging["trigger"] == "none"
-    assert "InsightsEngineServiceConnection" not in str(staging)
     assert main["trigger"] == {"batch": False, "branches": {"include": ["main"]}}
     assert "scripts.dev_build" not in str(main)
     for name in ["staging", "main", "pr", "dev"]:
@@ -775,7 +774,7 @@ def test_pipelines_pin_download_and_protected_swap() -> None:
     assert "thread-slots" in str(pipeline("slot-lock"))
     for config, env, group, connection in [
         (staging, "staging", "TTK-Staging", "InsightsEngineAzureServiceConnection"),
-        (main, "production", "TTK-Production", "InsightsEngineServiceConnection"),
+        (main, "production", "TTK-Production", "InsightsEngineAzureServiceConnection"),
     ]:
         variables = config["variables"]
         assert isinstance(variables, list)
@@ -826,7 +825,7 @@ def test_pipelines_pin_download_and_protected_swap() -> None:
             assert deploy["env"]["REVIEWED_BUILD"] == "$(REVIEWED_BUILD)"
             assert "eq(dependencies.Validate.result, 'Succeeded')" in stage["condition"]
             assert stage["dependsOn"] == "Validate"
-            assert "InsightsEngineServiceConnection" not in str(stages[0])
+            assert "InsightsEngineAzureServiceConnection" not in str(stages[0])
             assert "scripts.release validate" in str(stages[0])
             assert {"template": "evidence.yml"} in steps
             assert steps[-3]["inputs"]["buildType"] == "current"

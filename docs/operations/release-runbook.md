@@ -15,9 +15,8 @@ Use the [quick guide](../features/azure-deployment.md) for the release sequence.
    authorized reviewers can open both sites on the VPN. Preserve access controls. Prove extracted ZIP startup on
    Python 3.12. No database or background job is required by this app.
 3. Restrict `InsightsEngineAzureServiceConnection` to TTK_Staging on protected
-   dev and `InsightsEngineServiceConnection` to TTK_Main_Promotion on protected main.
-   Use separate federated identities.
-   Staging can deploy and read its logs. Only the production connection may swap.
+   dev and TTK_Main_Promotion on protected main. Staging deploys and reads logs.
+   Verify independent controls block swaps outside approved promotion.
    Protect each resource against editing, bypass and unapproved pipelines.
 4. Create the `ttk-staging` and `ttk-production` environments and a shared empty
    `thread-slots` environment. Under **Approvals and checks**, attach one
@@ -89,10 +88,10 @@ runs the eight checks, retests that ZIP without rebuilding and publishes
 #### Configure swap approval (9C)
 
 Keep the existing explicit deployment checks independent of the PR exception.
-Require `ttk_contributor` approval on `ttk-staging` for protected dev and on both
-`ttk-production` and `InsightsEngineServiceConnection` for protected main. Keep the existing
-member self-approval setting on each. Only the respective deployment pipeline
-may use each resource. Fail on unknown branch protection. Keep the `ttk-production`
+Require `ttk_contributor` approval on `ttk-staging` for protected dev and
+`ttk-production` for protected main. Restrict each environment to its pipeline.
+Require approval on the shared `InsightsEngineAzureServiceConnection` for both.
+Keep member self-approval on each. Fail on unknown branch protection. Keep the `ttk-production`
 environment lock as well as the shared slot lock. Allow enough evidence lifetime
 for approval and final verification. Deny or let approval expire in a sandbox
 first and check that no production job starts.
@@ -101,7 +100,7 @@ Compare the previous production ID, promotion ID, staging run, dev run,
 source, merge, tree and digests before approving. Keep decisions, UTC times
 and run URLs. Use these synthetic values to [review access offline](../features/pipeline-access.md).
 Replace them with independently verified values in a restricted file. Use
-ascending pipeline IDs for the shared environment. The CLI cannot grant access.
+ascending pipeline IDs for both shared resources. The CLI cannot grant access.
 
 ```json
 {
@@ -137,10 +136,10 @@ ascending pipeline IDs for the shared environment. The CLI cannot grant access.
     "selfApproval": true,
     "timeoutMinutes": 10
   },
-  "InsightsEngineServiceConnection": {
-    "allowedPipelines": [8],
+  "InsightsEngineAzureServiceConnection": {
+    "allowedPipelines": [8, 9],
     "openAccess": false,
-    "branch": "refs/heads/main",
+    "branches": ["refs/heads/dev", "refs/heads/main"],
     "requireProtected": true,
     "allowUnknownProtection": false,
     "approverGroup": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",

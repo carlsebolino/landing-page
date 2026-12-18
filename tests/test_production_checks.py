@@ -80,12 +80,13 @@ def review(record: object) -> None:
 
 
 @pytest.mark.parametrize(
-    "resource", ["ttk-production", "InsightsEngineServiceConnection", "ttk-staging"]
+    "resource",
+    ["ttk-production", "InsightsEngineAzureServiceConnection", "ttk-staging"],
 )
 @pytest.mark.parametrize(
     "key,value",
     [
-        ("allowedPipelines", [8, 9]),
+        ("allowedPipelines", [8, 9, 10]),
         ("openAccess", True),
         ("branch", "refs/heads/feature"),
         ("requireProtected", False),
